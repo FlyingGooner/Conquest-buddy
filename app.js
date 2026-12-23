@@ -280,10 +280,13 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); S.cam.z *= e.deltaY < 0 ? 1.12 : 1 / 1.12; clampCam(); needDraw = true; }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// Vad finns under fingret? Egna och synliga enheter först (en bit ovanför fötterna), sedan byggnad och resurs på rutan.
+// Vad finns under fingret? Enheter först (en bit ovanför fötterna), sedan byggnader med hela sin form i bilden
+// (golvet och väggarna/taket ovanför, användaren 2026-12-23: svårt att träffa ett visst hus), sist resursen på rutan.
+// Står byggnader bakom varandra vinner den som står närmast fram.
+const BH = { hall: 44, house: 26, mill: 52, lumber: 20, mine: 30, barracks: 30, stable: 24, foundry: 34, tower: 46, wall: 14, gate: 20 };
 function hitAt(sx, sy) {
   const g = S.g, z = S.cam.z;
-  let best = null, bd = 18 * Math.max(1, z * 0.8);
+  let best = null, bd = 14 * Math.max(1, z * 0.8);
   for (const u of g.units) {
     if (u.own !== 0 && !g.vis[Math.floor(u.y) * MAP_W + Math.floor(u.x)]) continue;
     const [x, y] = toScreen(u.x, u.y), d = Math.hypot(sx - x, sy - (y - 9 * z));
@@ -291,12 +294,20 @@ function hitAt(sx, sy) {
   }
   if (best) return { u: best };
   const [tx, ty] = toTile(sx, sy), x = Math.floor(tx), y = Math.floor(ty);
+  let hb = null, depth = -1;
+  for (const b of g.bld) {
+    const s = BT[b.t].size;
+    if (!g.explored[b.y * MAP_W + b.x]) continue;
+    // golvets romb förlängd uppåt med byggnadens höjd: punkten träffar om den ligger ovanför golvet men under taket
+    const [cx, cy] = toScreen(b.x + s / 2, b.y + s / 2), hw = s * 16 * z, hh = s * 8 * z, k = 1 - Math.abs(sx - cx) / hw;
+    if (k < 0) continue;
+    const floorTop = cy - hh * k, floorBot = cy + hh * k;
+    if (sy <= floorBot + 2 * z && sy >= floorTop - (BH[b.t] || 24) * z && b.x + b.y + s > depth) { depth = b.x + b.y + s; hb = b; }
+  }
+  if (hb) return { b: hb, x, y };
   if (!inMap(x, y) || !g.explored[y * MAP_W + x]) return { x, y };
-  const b = g.blk[y * MAP_W + x];
-  if (b > 0) return { b: bldById(g, b), x, y };
-  if (b < 0) return { n: nodeById(g, -b), x, y };
-  // träd och hus sticker upp: prova rutan ovanför också
-  for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0]]) { const v = inMap(x + dx, y + dy) ? g.blk[(y + dy) * MAP_W + x + dx] : 0; if (v > 0) return { b: bldById(g, v), x, y }; }
+  const v = g.blk[y * MAP_W + x];
+  if (v < 0) return { n: nodeById(g, -v), x, y };
   return { x, y };
 }
 function tap(sx, sy) {
@@ -492,4 +503,4 @@ try { start(); } catch (e) {
     el('p', { class: 'muted', text: 'Spara en backup under Meny → Data, eller börja om.' }), btn('Ladda om', 'reload', { class: 'btn' }), btn('Meny', 'menu', { class: 'btn' })));
 }
 // testkrokar (bara läsning) för UI-testerna
-self.CB = { S, toTile, toScreen };
+self.CB = { S, toTile, toScreen, hitAt };
