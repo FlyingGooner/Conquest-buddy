@@ -1,209 +1,417 @@
 // render.js – ritar kartan i isometrisk vy på en <canvas> (Canvas 2D, ingen WebGL: billigast för batteriet).
-// All grafik tecknas med kod en gång vid start (sprites med ljus och skugga) och kopieras sedan med drawImage.
-// Bara rutor som syns ritas; dimman ritas ovanpå. Ingen spellogik här (den finns i game.js).
+// All grafik tecknas med kod en gång (sprites med texturer, ljus från vänster uppe och slagskuggor åt höger nere)
+// och kopieras sedan med drawImage. Bara rutor som syns ritas; dimman ritas ovanpå. Ingen spellogik här (game.js).
+// Egen grafik: inga bilder eller figurer från andra spel.
 import { MAP_W, MAP_H, WATER, SAND, BT, inMap } from './game.js';
 
 export const TW = 32, TH = 16;   // en ruta: 32 × 16 px vid zoom 1
-// Ruta (x, y) i världen → punkt i bilden (rutans mitt, före kamera och zoom).
 export const iso = (x, y) => [(x - y) * TW / 2, (x + y) * TH / 2];
-// Punkt i bilden → ruta (flyttal).
 export const unIso = (px, py) => [(px / (TW / 2) + py / (TH / 2)) / 2, (py / (TH / 2) - px / (TW / 2)) / 2];
 
 const TEAM = ['#2f6fd6', '#c8402e'];
-const SP = {};   // sprites: canvas per namn
-let SCALE = 2;   // sprites ritas i SCALE × storlek (skarpt på täta skärmar och när man zoomar in)
+const SP = {};   // sprites: {c, ox, oy, ...} per namn; ox/oy = ankarpunkten i spritens enheter
+let SCALE = 2;
 
 function cv(w, h) { const c = document.createElement('canvas'); c.width = Math.ceil(w * SCALE); c.height = Math.ceil(h * SCALE); const x = c.getContext('2d'); x.scale(SCALE, SCALE); return [c, x]; }
-const shade = (hex, f) => {   // ljusare (f > 0) eller mörkare (f < 0)
-  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  const m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f));
-  return `rgb(${m(r)},${m(g)},${m(b)})`;
-};
-function diamond(x, cx, cy, w, h) { x.beginPath(); x.moveTo(cx, cy - h / 2); x.lineTo(cx + w / 2, cy); x.lineTo(cx, cy + h / 2); x.lineTo(cx - w / 2, cy); x.closePath(); }
-// Enkel slump med frö, så att varianterna ser likadana ut varje gång.
-function prng(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const shade = (hex, f) => { const m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); return `rgb(${rgb(hex).map(m).join(',')})`; };
+function poly(x, pts) { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); }
+function diamond(x, cx, cy, w, h) { poly(x, [[cx, cy - h / 2], [cx + w / 2, cy], [cx, cy + h / 2], [cx - w / 2, cy]]); }
+function prng(s) { s = s % 2147483647 || 1; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+// Fyller en fyrhörning (väggyta) med en textur: f(x, u, v) ritar i ett koordinatsystem där u = 0..1 längs väggen, v = 0..1 uppåt.
+function face(x, p0, p1, h, fill) {
+  // p0, p1 = nedre hörnen; väggen går h uppåt
+  x.save(); poly(x, [p0, p1, [p1[0], p1[1] - h], [p0[0], p0[1] - h]]); x.clip();
+  fill((u, v) => [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u - h * v]);
+  x.restore();
+}
 
-/* ---------- Sprites ---------- */
+/* ---------- Mark ---------- */
 function tiles() {
-  const make = (name, base, dots, seed) => {
-    const [c, x] = cv(TW, TH); const r = prng(seed);
-    diamond(x, TW / 2, TH / 2, TW + 0.6, TH + 0.6); x.fillStyle = base; x.fill();
-    x.save(); diamond(x, TW / 2, TH / 2, TW, TH); x.clip();
-    for (let i = 0; i < 18; i++) { x.fillStyle = dots[i % dots.length]; x.globalAlpha = 0.5; x.fillRect(r() * TW, r() * TH, 1.2, 0.8); }
-    x.restore(); SP[name] = c;
-  };
-  for (let i = 0; i < 4; i++) make('grass' + i, ['#6fa64a', '#72a94c', '#6aa047', '#75ab4f'][i], ['#5b8f3a', '#86bb5c', '#9cc76a'], 11 + i * 7);
-  make('sand', '#d8c48a', ['#c7b075', '#e6d6a2'], 5);
+  const grassCols = ['#6a9f45', '#6ea548', '#669a42', '#72a84b'];
+  for (let i = 0; i < 8; i++) {
+    const [c, x] = cv(TW, TH), r = prng(31 + i * 17), base = grassCols[i % 4];
+    diamond(x, TW / 2, TH / 2, TW + 0.8, TH + 0.8); x.fillStyle = base; x.fill();
+    x.save(); diamond(x, TW / 2, TH / 2, TW + 0.8, TH + 0.8); x.clip();
+    // mjuka fläckar
+    for (let k = 0; k < 4; k++) { const g = x.createRadialGradient(r() * TW, r() * TH, 0, r() * TW, r() * TH, 6 + r() * 6); g.addColorStop(0, r() < 0.5 ? 'rgba(40,70,20,.18)' : 'rgba(170,200,100,.16)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, TW, TH); }
+    // grässtrån
+    for (let k = 0; k < 46; k++) {
+      const px = r() * TW, py = r() * TH, l = 0.8 + r() * 1.4;
+      x.strokeStyle = r() < 0.55 ? 'rgba(48,88,30,.55)' : 'rgba(160,205,105,.55)'; x.lineWidth = 0.35;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + (r() - 0.5) * 0.8, py - l); x.stroke();
+    }
+    if (i % 3 === 0) for (let k = 0; k < 3; k++) { x.fillStyle = ['#f2e66a', '#ffffff', '#d98ad8'][k]; x.fillRect(4 + r() * (TW - 8), 3 + r() * (TH - 6), 0.7, 0.7); }
+    if (i === 5) { x.fillStyle = 'rgba(120,95,60,.35)'; x.beginPath(); x.ellipse(TW * 0.6, TH * 0.55, 4, 1.8, 0.3, 0, 7); x.fill(); }   // jordfläck
+    x.restore(); SP['grass' + i] = { c, ox: TW / 2, oy: TH / 2 };
+  }
   for (let i = 0; i < 2; i++) {
-    const [c, x] = cv(TW, TH); diamond(x, TW / 2, TH / 2, TW + 0.6, TH + 0.6); x.fillStyle = '#3f7fb5'; x.fill();
-    x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 0.7; x.beginPath(); x.moveTo(8 + i * 6, 7); x.lineTo(13 + i * 6, 7); x.moveTo(15 - i * 4, 10); x.lineTo(20 - i * 4, 10); x.stroke();
-    SP['water' + i] = c;
+    const [c, x] = cv(TW, TH), r = prng(7 + i);
+    diamond(x, TW / 2, TH / 2, TW + 0.8, TH + 0.8); x.fillStyle = i ? '#d6c189' : '#dcc891'; x.fill();
+    x.save(); diamond(x, TW / 2, TH / 2, TW + 0.8, TH + 0.8); x.clip();
+    for (let k = 0; k < 70; k++) { x.fillStyle = r() < 0.5 ? 'rgba(150,120,70,.35)' : 'rgba(255,245,210,.45)'; x.fillRect(r() * TW, r() * TH, 0.5, 0.4); }
+    x.strokeStyle = 'rgba(160,130,80,.25)'; x.lineWidth = 0.4; for (let k = 0; k < 3; k++) { const y = 4 + k * 4 + r(); x.beginPath(); x.moveTo(0, y); x.quadraticCurveTo(TW / 2, y + 1.5, TW, y); x.stroke(); }
+    x.restore(); SP['sand' + i] = { c, ox: TW / 2, oy: TH / 2 };
+  }
+  for (let i = 0; i < 3; i++) {
+    const [c, x] = cv(TW, TH), r = prng(91 + i);
+    diamond(x, TW / 2, TH / 2, TW + 0.8, TH + 0.8);
+    const g = x.createLinearGradient(0, 0, 0, TH); g.addColorStop(0, '#2f6c9e'); g.addColorStop(1, '#3a7db3'); x.fillStyle = g; x.fill();
+    x.save(); diamond(x, TW / 2, TH / 2, TW + 0.8, TH + 0.8); x.clip();
+    for (let k = 0; k < 6; k++) {
+      const px = r() * TW, py = r() * TH, w = 3 + r() * 4, ph = (i / 3) * Math.PI * 2;
+      x.strokeStyle = `rgba(210,235,255,${0.25 + 0.2 * Math.sin(ph + k)})`; x.lineWidth = 0.5;
+      x.beginPath(); x.moveTo(px - w / 2, py); x.quadraticCurveTo(px, py - 0.8 - Math.sin(ph + k) * 0.4, px + w / 2, py); x.stroke();
+    }
+    x.restore(); SP['water' + i] = { c, ox: TW / 2, oy: TH / 2 };
   }
 }
+
+/* ---------- Natur ---------- */
+function shadowBlob(x, cx, cy, rx, ry) { x.fillStyle = 'rgba(10,25,5,.28)'; x.beginPath(); x.ellipse(cx + rx * 0.35, cy + ry * 0.25, rx, ry, 0, 0, 7); x.fill(); }
 function tree(i) {
-  const [c, x] = cv(26, 40), r = prng(100 + i);
-  x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.ellipse(13, 34, 9, 4, 0, 0, 7); x.fill();
-  x.fillStyle = '#6b4a2b'; x.fillRect(12, 24, 2.4, 10); x.fillStyle = '#4f361f'; x.fillRect(13.6, 24, 0.8, 10);
-  const pine = i % 3 === 0, col = ['#2f6b34', '#3a7a3b', '#2a6131'][i % 3];
+  const W = 30, H = 46, [c, x] = cv(W, H), r = prng(200 + i * 13), cx = 13, base = 40;
+  shadowBlob(x, cx + 2, base, 11, 4.2);
+  // stam med bark
+  const tg = x.createLinearGradient(cx - 1.6, 0, cx + 1.6, 0); tg.addColorStop(0, '#8a6440'); tg.addColorStop(1, '#4a321c');
+  x.fillStyle = tg; poly(x, [[cx - 1.8, base], [cx - 1.1, base - 13], [cx + 1.1, base - 13], [cx + 1.8, base]]); x.fill();
+  x.strokeStyle = 'rgba(30,20,10,.5)'; x.lineWidth = 0.3; for (let k = 0; k < 4; k++) { const y = base - 2 - k * 3; x.beginPath(); x.moveTo(cx - 1, y); x.lineTo(cx + 0.6, y - 1); x.stroke(); }
+  const pine = i % 3 === 0, col = ['#2c6630', '#357437', '#2a5f2e', '#3a7d3a', '#2f6a33', '#3f8040'][i];
   if (pine) {
-    for (let k = 0; k < 3; k++) { const y = 8 + k * 6, w = 7 + k * 2.6; x.fillStyle = shade(col, -0.15); x.beginPath(); x.moveTo(13, y - 6); x.lineTo(13 + w, y + 6); x.lineTo(13 - w, y + 6); x.fill(); x.fillStyle = shade(col, 0.15); x.beginPath(); x.moveTo(13, y - 6); x.lineTo(13, y + 6); x.lineTo(13 - w, y + 6); x.fill(); }
+    for (let k = 0; k < 4; k++) {
+      const y = 10 + k * 7, w = 5 + k * 2.6;
+      x.fillStyle = shade(col, -0.25); poly(x, [[cx, y - 8], [cx + w, y + 5], [cx, y + 3.5]]); x.fill();
+      x.fillStyle = shade(col, 0.08); poly(x, [[cx, y - 8], [cx, y + 3.5], [cx - w, y + 5]]); x.fill();
+      x.strokeStyle = shade(col, -0.4); x.lineWidth = 0.35;   // barr
+      for (let q = 0; q < 6; q++) { const t = r(); x.beginPath(); x.moveTo(cx + (r() - 0.5) * w, y + t * 4); x.lineTo(cx + (r() - 0.5) * w * 1.2, y + t * 4 + 1.2); x.stroke(); }
+    }
+    x.fillStyle = 'rgba(255,255,220,.18)'; poly(x, [[cx, 2], [cx - 2, 9], [cx, 8]]); x.fill();
   } else {
-    const blob = (cx, cy, rr, f) => { x.fillStyle = shade(col, f); x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill(); };
-    blob(13, 18, 9, -0.2); blob(9 + r() * 2, 15, 6, 0); blob(16, 13 + r() * 2, 6.5, 0.05); blob(11, 11, 5, 0.18); blob(14, 9, 3, 0.32);
+    // krona av många små bladklungor: mörkt under och till höger, ljust upptill till vänster
+    const blobs = [];
+    for (let k = 0; k < 34; k++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 9; blobs.push([cx + Math.cos(a) * d * 1.05, 17 + Math.sin(a) * d * 0.85, 2.2 + r() * 2.2]); }
+    blobs.sort((a, b) => a[1] - b[1]);
+    for (const [bx, by, br] of blobs) {
+      const light = Math.max(-0.35, Math.min(0.35, ((cx - bx) * 0.03 + (17 - by) * 0.04)));
+      x.fillStyle = shade(col, light - 0.05); x.beginPath(); x.arc(bx, by, br, 0, 7); x.fill();
+      x.fillStyle = shade(col, light + 0.2); x.beginPath(); x.arc(bx - br * 0.3, by - br * 0.35, br * 0.45, 0, 7); x.fill();
+    }
+    x.fillStyle = 'rgba(0,20,0,.18)'; x.beginPath(); x.ellipse(cx + 3, 22, 8, 4, 0, 0, 7); x.fill();
   }
-  SP['tree' + i] = c;
+  SP['tree' + i] = { c, ox: cx, oy: base };
 }
 function bush() {
-  const [c, x] = cv(22, 18);
-  x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.ellipse(11, 14, 8, 3.2, 0, 0, 7); x.fill();
-  for (const [cx, cy, rr, f] of [[7, 10, 5, -0.15], [15, 10, 5, -0.1], [11, 7, 5.5, 0.1]]) { x.fillStyle = shade('#3f8a3a', f); x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill(); }
-  x.fillStyle = '#c42b45'; for (const [bx, by] of [[6, 9], [9, 5], [13, 8], [16, 11], [11, 11], [14, 5]]) { x.beginPath(); x.arc(bx, by, 1.2, 0, 7); x.fill(); }
-  x.fillStyle = 'rgba(255,255,255,.6)'; for (const [bx, by] of [[9.4, 4.6], [13.4, 7.6]]) x.fillRect(bx, by, 0.6, 0.6);
-  SP.bush = c;
+  const W = 24, H = 20, [c, x] = cv(W, H), r = prng(77), cx = 11, base = 16;
+  shadowBlob(x, cx + 1, base, 9, 3.4);
+  for (let k = 0; k < 22; k++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 6; const bx = cx + Math.cos(a) * d * 1.3, by = 10 + Math.sin(a) * d * 0.7; x.fillStyle = shade('#3c8338', (cx - bx) * 0.03 + (10 - by) * 0.05); x.beginPath(); x.arc(bx, by, 2 + r() * 1.5, 0, 7); x.fill(); }
+  for (let k = 0; k < 12; k++) { const bx = cx - 7 + r() * 14, by = 6 + r() * 8; x.fillStyle = '#b01e3c'; x.beginPath(); x.arc(bx, by, 0.95, 0, 7); x.fill(); x.fillStyle = 'rgba(255,220,220,.8)'; x.fillRect(bx - 0.45, by - 0.5, 0.35, 0.35); }
+  SP.bush = { c, ox: cx, oy: base };
 }
-function rocks(name, base, glint) {
-  const [c, x] = cv(26, 18);
-  x.fillStyle = 'rgba(0,0,0,.2)'; x.beginPath(); x.ellipse(13, 13, 10, 3.6, 0, 0, 7); x.fill();
-  for (const [cx, cy, w, h] of [[8, 10, 6, 5], [17, 10, 6, 5], [12.5, 7, 7, 6]]) {
-    x.fillStyle = shade(base, -0.25); x.beginPath(); x.moveTo(cx - w, cy + 2); x.lineTo(cx - w * 0.6, cy - h); x.lineTo(cx + w * 0.5, cy - h - 1); x.lineTo(cx + w, cy + 2); x.closePath(); x.fill();
-    x.fillStyle = shade(base, 0.12); x.beginPath(); x.moveTo(cx - w * 0.6, cy - h); x.lineTo(cx + w * 0.5, cy - h - 1); x.lineTo(cx + w * 0.1, cy - 1); x.lineTo(cx - w * 0.8, cy); x.closePath(); x.fill();
+function rocks(name, base, ore) {
+  const W = 28, H = 22, [c, x] = cv(W, H), r = prng(name === 'gold' ? 5 : 9), cx = 13, gy = 17;
+  shadowBlob(x, cx + 1, gy, 11, 3.6);
+  const stones = [[7, 14, 5.5, 6], [19, 14.5, 5.5, 5.5], [13, 11, 6.5, 8], [9, 17, 3.5, 3], [17, 18, 3.5, 2.6]];
+  for (const [sx, sy, w, h] of stones) {
+    const top = [sx - w * 0.3, sy - h], tr = [sx + w * 0.55, sy - h * 0.75], rr = [sx + w, sy], bl = [sx - w, sy + 0.5], ml = [sx - w * 0.85, sy - h * 0.45], mid = [sx + w * 0.05, sy - h * 0.25];
+    x.fillStyle = shade(base, 0.18); poly(x, [ml, top, tr, mid]); x.fill();
+    x.fillStyle = shade(base, -0.05); poly(x, [ml, mid, [sx, sy + 1], bl]); x.fill();
+    x.fillStyle = shade(base, -0.32); poly(x, [mid, tr, rr, [sx, sy + 1]]); x.fill();
+    x.strokeStyle = shade(base, -0.5); x.lineWidth = 0.3; x.beginPath(); x.moveTo(sx - w * 0.2, sy - h * 0.6); x.lineTo(sx + w * 0.1, sy - h * 0.2); x.lineTo(sx - w * 0.05, sy + 0.5); x.stroke();
+    if (ore) for (let k = 0; k < 4; k++) { const ox = sx + (r() - 0.5) * w * 1.2, oy = sy - r() * h * 0.8; x.fillStyle = ore; x.beginPath(); x.arc(ox, oy, 0.5 + r() * 0.6, 0, 7); x.fill(); x.fillStyle = '#fff8d0'; x.fillRect(ox - 0.2, oy - 0.3, 0.3, 0.3); }
   }
-  if (glint) { x.fillStyle = glint; for (const [gx, gy] of [[7, 7], [12, 3.5], [16, 8], [10, 9]]) { x.fillRect(gx, gy, 1.6, 1.2); } x.fillStyle = '#fff'; x.fillRect(12.4, 3.4, 0.6, 0.6); }
-  SP[name] = c;
+  SP[name] = { c, ox: cx, oy: gy };
 }
-// Isometrisk låda: golv w × w rutor, väggar med höjd h, tak (sadeltak eller platt). Ljus från vänster.
-function box(x, size, h, wall, roof, kind) {
-  const W = size * TW, Hh = size * TH, cx = W / 2, top = h + 14;   // top: plats för tak över golvets översta hörn
-  const L = [0, top + Hh / 2], B = [cx, top + Hh], R = [W, top + Hh / 2], T = [cx, top];
-  x.fillStyle = 'rgba(0,0,0,.22)'; diamond(x, cx + 3, top + Hh / 2 + 2, W, Hh); x.fill();
-  // väggar (vänster ljus, höger mörk)
-  x.fillStyle = shade(wall, 0.08); x.beginPath(); x.moveTo(L[0], L[1]); x.lineTo(B[0], B[1]); x.lineTo(B[0], B[1] - h); x.lineTo(L[0], L[1] - h); x.fill();
-  x.fillStyle = shade(wall, -0.25); x.beginPath(); x.moveTo(B[0], B[1]); x.lineTo(R[0], R[1]); x.lineTo(R[0], R[1] - h); x.lineTo(B[0], B[1] - h); x.fill();
-  // bjälkar/fogar
-  x.strokeStyle = shade(wall, -0.45); x.lineWidth = 0.6; x.globalAlpha = 0.5;
-  for (let k = 1; k < 3; k++) { const y = -h * k / 3; x.beginPath(); x.moveTo(L[0], L[1] + y); x.lineTo(B[0], B[1] + y); x.lineTo(R[0], R[1] + y); x.stroke(); }
-  x.globalAlpha = 1;
-  // dörr och fönster på vänster vägg
-  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  const d = lerp(L, B, 0.55); x.fillStyle = '#3b2716'; x.beginPath(); x.moveTo(d[0] - 3, d[1] - 1.5); x.lineTo(d[0] + 3, d[1] + 1.5); x.lineTo(d[0] + 3, d[1] + 1.5 - h * 0.55); x.lineTo(d[0] - 3, d[1] - 1.5 - h * 0.55); x.fill();
-  const wv = lerp(B, R, 0.5); x.fillStyle = '#f3d27a'; x.globalAlpha = 0.8; x.beginPath(); x.moveTo(wv[0] - 2.5, wv[1] + 1.2 - h * 0.45); x.lineTo(wv[0] + 2.5, wv[1] - 1.2 - h * 0.45); x.lineTo(wv[0] + 2.5, wv[1] - 1.2 - h * 0.75); x.lineTo(wv[0] - 2.5, wv[1] + 1.2 - h * 0.75); x.fill(); x.globalAlpha = 1;
-  // tak: sadeltak längs vänster–höger
-  const Lt = [L[0] - 2, L[1] - h + 1], Bt = [B[0], B[1] - h + 2], Rt = [R[0] + 2, R[1] - h + 1], Tt = [T[0], T[1] - h], rise = kind === 'flat' ? 2 : size * 7;
-  const ridgeA = [(Lt[0] + Tt[0]) / 2, (Lt[1] + Tt[1]) / 2 - rise], ridgeB = [(Bt[0] + Rt[0]) / 2, (Bt[1] + Rt[1]) / 2 - rise];
-  x.fillStyle = shade(roof, -0.2); x.beginPath(); x.moveTo(Tt[0], Tt[1]); x.lineTo(Rt[0], Rt[1]); x.lineTo(ridgeB[0], ridgeB[1]); x.lineTo(ridgeA[0], ridgeA[1]); x.fill();
-  x.fillStyle = shade(roof, 0.12); x.beginPath(); x.moveTo(Lt[0], Lt[1]); x.lineTo(Bt[0], Bt[1]); x.lineTo(ridgeB[0], ridgeB[1]); x.lineTo(ridgeA[0], ridgeA[1]); x.fill();
-  x.fillStyle = shade(roof, -0.05); x.beginPath(); x.moveTo(Bt[0], Bt[1]); x.lineTo(Rt[0], Rt[1]); x.lineTo(ridgeB[0], ridgeB[1]); x.fill();
-  x.strokeStyle = shade(roof, -0.4); x.lineWidth = 0.8; x.beginPath(); x.moveTo(ridgeA[0], ridgeA[1]); x.lineTo(ridgeB[0], ridgeB[1]); x.stroke();
-  return { W, top, Hh, ridgeA, ridgeB };
+
+/* ---------- Byggnader ---------- */
+// Material per tidsålder: 0 timmer + halm, 1 korsvirke + tegel, 2 sten + skiffer, 3 ljus sten + koppar.
+const MAT = [
+  { wall: '#a57c50', kind: 'log', roof: '#c9a85a', rk: 'thatch', base: '#7c7468' },
+  { wall: '#e4d6b4', kind: 'timber', roof: '#a8523a', rk: 'tile', base: '#857d70' },
+  { wall: '#9d978c', kind: 'stone', roof: '#4f5a66', rk: 'slate', base: '#6b665e' },
+  { wall: '#c9c2b2', kind: 'stone', roof: '#5f8f7a', rk: 'slate', base: '#7d776c' },
+];
+function wallTex(x, kind, col, p0, p1, h, light, r) {
+  face(x, p0, p1, h, (P) => {
+    x.fillStyle = shade(col, light); x.fillRect(-500, -500, 2000, 2000);   // ytan är redan klippt
+    x.lineWidth = 0.35;
+    if (kind === 'log') {
+      for (let v = 0.12; v < 1; v += 0.14) { const a = P(0, v), b = P(1, v); x.strokeStyle = 'rgba(40,25,10,.55)'; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); const a2 = P(0, v - 0.04), b2 = P(1, v - 0.04); x.strokeStyle = 'rgba(255,230,190,.18)'; x.beginPath(); x.moveTo(a2[0], a2[1]); x.lineTo(b2[0], b2[1]); x.stroke(); }
+    } else if (kind === 'timber') {
+      x.strokeStyle = '#4a3220'; x.lineWidth = 0.9;
+      for (const u of [0.02, 0.5, 0.98]) { const a = P(u, 0), b = P(u, 1); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+      for (const v of [0.05, 0.5, 0.96]) { const a = P(0, v), b = P(1, v); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+      x.lineWidth = 0.7; for (const [u0, u1] of [[0.02, 0.5], [0.5, 0.98]]) { const a = P(u0, 0.05), b = P(u1, 0.5); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+    } else {
+      for (let v = 0; v < 1; v += 0.13) {
+        const a = P(0, v), b = P(1, v); x.strokeStyle = 'rgba(40,36,30,.45)'; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+        const off = (Math.round(v / 0.13) % 2) * 0.09;
+        for (let u = off; u < 1; u += 0.18) { const c0 = P(u, v), c1 = P(u, v + 0.13); x.beginPath(); x.moveTo(c0[0], c0[1]); x.lineTo(c1[0], c1[1]); x.stroke(); }
+      }
+      for (let k = 0; k < 10; k++) { const q = P(r(), r()); x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.08)'; x.fillRect(q[0], q[1], 2, 1); }
+    }
+  });
 }
-function building(t, own) {
-  const s = BT[t].size, conf = {
-    hall: { h: 20, wall: '#cdb48a', roof: own ? '#8a3a2a' : '#3a5c8a' }, house: { h: 11, wall: '#c9a978', roof: '#7d5a3a' },
-    mill: { h: 12, wall: '#d4bf92', roof: '#9a7a40' }, lumber: { h: 9, wall: '#a07a4e', roof: '#6b5236' }, mine: { h: 9, wall: '#9a9488', roof: '#5f5a52' } }[t];
-  const W = s * TW, Hh = s * TH, extra = t === 'hall' ? 22 : t === 'mill' ? 18 : 0;
-  const [c, x] = cv(W + 6, conf.h + 14 + Hh + 4 + extra);
-  x.translate(0, extra);
-  const r = box(x, s, conf.h, conf.wall, conf.roof, t === 'lumber' || t === 'mine' ? 'flat' : 'gable');
-  if (t === 'hall') {   // torn med flagga i lagets färg
-    x.fillStyle = shade('#cdb48a', -0.1); x.fillRect(r.ridgeA[0] - 4, r.ridgeA[1] - 16, 8, 18); x.fillStyle = shade('#cdb48a', -0.35); x.fillRect(r.ridgeA[0], r.ridgeA[1] - 16, 4, 18);
-    x.fillStyle = shade(conf.roof, -0.1); x.beginPath(); x.moveTo(r.ridgeA[0] - 5.5, r.ridgeA[1] - 16); x.lineTo(r.ridgeA[0], r.ridgeA[1] - 25); x.lineTo(r.ridgeA[0] + 5.5, r.ridgeA[1] - 16); x.fill();
-    x.strokeStyle = '#3b2716'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(r.ridgeA[0], r.ridgeA[1] - 25); x.lineTo(r.ridgeA[0], r.ridgeA[1] - 33); x.stroke();
-    x.fillStyle = TEAM[own]; x.beginPath(); x.moveTo(r.ridgeA[0], r.ridgeA[1] - 33); x.lineTo(r.ridgeA[0] + 7, r.ridgeA[1] - 30.5); x.lineTo(r.ridgeA[0], r.ridgeA[1] - 28); x.fill();
+function roofTex(x, pts, col, kind, light, r, eaveA, eaveB, ridgeA, ridgeB) {
+  x.save(); poly(x, pts); x.clip();
+  x.fillStyle = shade(col, light); x.fillRect(-50, -50, 400, 400);
+  const rows = kind === 'thatch' ? 9 : 7;
+  for (let k = 1; k < rows; k++) {
+    const t = k / rows, a = lerp(eaveA, ridgeA, t), b = lerp(eaveB, ridgeB, t);
+    x.strokeStyle = kind === 'thatch' ? 'rgba(90,65,20,.4)' : 'rgba(0,0,0,.28)'; x.lineWidth = kind === 'thatch' ? 0.5 : 0.4;
+    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+    if (kind !== 'thatch') for (let u = (k % 2) * 0.05; u < 1; u += 0.1) { const p = lerp(a, b, u), q = lerp(lerp(eaveA, ridgeA, t - 1 / rows), lerp(eaveB, ridgeB, t - 1 / rows), u); x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); }
   }
-  if (t === 'mill') {   // vingar
-    const [mx, my] = [r.ridgeB[0] - 4, r.ridgeB[1] - 2];
-    x.strokeStyle = '#5a4128'; x.lineWidth = 1.4; x.beginPath(); for (const a of [0.4, 2, 3.55, 5.1]) { x.moveTo(mx, my); x.lineTo(mx + Math.cos(a) * 13, my + Math.sin(a) * 13); } x.stroke();
-    x.fillStyle = 'rgba(240,230,210,.85)'; for (const a of [0.4, 2, 3.55, 5.1]) { x.beginPath(); x.moveTo(mx + Math.cos(a) * 4, my + Math.sin(a) * 4); x.lineTo(mx + Math.cos(a) * 13, my + Math.sin(a) * 13); x.lineTo(mx + Math.cos(a + 0.3) * 12, my + Math.sin(a + 0.3) * 12); x.fill(); }
-  }
-  if (t === 'lumber') { x.fillStyle = '#8a5f35'; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(W - 14 + k * 4, r.top + Hh - 6 - k * 2, 2, 1.6, 0, 0, 7); x.fill(); } }
-  if (t === 'mine') { x.fillStyle = '#e0b83a'; x.fillRect(W / 2 + 10, r.top + Hh - 8, 3, 2); x.fillStyle = '#aaa'; x.fillRect(W / 2 + 6, r.top + Hh - 6, 3, 2); }
-  return { c, ox: c.width / SCALE / 2 - 3, oy: (r.top + Hh) + extra };   // ankare: golvets nedersta hörn
+  if (kind === 'thatch') for (let k = 0; k < 60; k++) { const p = lerp(lerp(eaveA, eaveB, r()), lerp(ridgeA, ridgeB, r()), r()); x.strokeStyle = r() < 0.5 ? 'rgba(255,240,180,.35)' : 'rgba(80,55,15,.3)'; x.lineWidth = 0.3; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(p[0] + 0.6, p[1] + 1.6); x.stroke(); }
+  x.restore();
 }
-function site(s) {   // byggplats: grund och ställning
-  const W = s * TW, Hh = s * TH, [c, x] = cv(W, Hh + 16);
-  diamond(x, W / 2, 16 + Hh / 2, W - 2, Hh - 1); x.fillStyle = '#a98a5c'; x.fill(); x.strokeStyle = '#7b6240'; x.lineWidth = 1; x.stroke();
-  x.strokeStyle = '#6b4a2b'; x.lineWidth = 1.2;
-  for (const [px, py] of [[W / 2, 18], [8, 16 + Hh / 2], [W - 8, 16 + Hh / 2], [W / 2, 14 + Hh]]) { x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - 14); x.stroke(); }
-  return { c, ox: W / 2, oy: 16 + Hh };
+// Isometriskt hus: golv size × size rutor, vägghöjd h, sadeltak. Returnerar mått för detaljer.
+function house(x, size, h, mat, r, opt = {}) {
+  const W = size * TW, Hh = size * TH, rise = opt.flat ? 3 : size * 7 + 2, top = h + rise + 4;
+  const L = [0, top + Hh / 2], B = [W / 2, top + Hh], R = [W, top + Hh / 2], T = [W / 2, top];
+  // slagskugga åt höger nere
+  x.fillStyle = 'rgba(10,20,5,.3)'; poly(x, [L, B, R, [R[0] + h * 0.9, R[1] + h * 0.25], [B[0] + h * 0.9, B[1] + h * 0.25]]); x.fill();
+  // grund
+  const fb = 2;
+  x.fillStyle = shade(mat.base, 0.05); poly(x, [L, B, [B[0], B[1] - fb], [L[0], L[1] - fb]]); x.fill();
+  x.fillStyle = shade(mat.base, -0.25); poly(x, [B, R, [R[0], R[1] - fb], [B[0], B[1] - fb]]); x.fill();
+  const L2 = [L[0], L[1] - fb], B2 = [B[0], B[1] - fb], R2 = [R[0], R[1] - fb], wh = h - fb;
+  wallTex(x, mat.kind, mat.wall, L2, B2, wh, 0.06, r);
+  wallTex(x, mat.kind, mat.wall, B2, R2, wh, -0.28, r);
+  // takfot-skugga under taket
+  x.fillStyle = 'rgba(0,0,0,.25)'; poly(x, [[L2[0], L2[1] - wh], [B2[0], B2[1] - wh], [B2[0], B2[1] - wh + 2], [L2[0], L2[1] - wh + 2]]); x.fill();
+  // tak
+  const ov = 2, Lt = [L[0] - ov, L[1] - h + 1], Bt = [B[0], B[1] - h + ov], Rt = [R[0] + ov, R[1] - h + 1], Tt = [T[0], T[1] - h - ov * 0.5];
+  const rA = [(Lt[0] + Tt[0]) / 2, (Lt[1] + Tt[1]) / 2 - rise], rB = [(Bt[0] + Rt[0]) / 2, (Bt[1] + Rt[1]) / 2 - rise];
+  roofTex(x, [Tt, Rt, rB, rA], mat.roof, mat.rk, -0.25, r, Tt, Rt, rA, rB);
+  roofTex(x, [Lt, Bt, rB, rA], mat.roof, mat.rk, 0.1, r, Lt, Bt, rA, rB);
+  // gavel (höger fram)
+  if (!opt.flat) { wallTex(x, mat.kind, mat.wall, Bt, Rt, 0.01, -0.28, r); x.save(); poly(x, [Bt, Rt, rB]); x.clip(); wallTex(x, mat.kind, mat.wall, Bt, Rt, rise + 4, -0.32, r); x.restore(); x.strokeStyle = shade(mat.roof, -0.45); x.lineWidth = 0.9; x.beginPath(); x.moveTo(Bt[0], Bt[1]); x.lineTo(rB[0], rB[1]); x.lineTo(Rt[0], Rt[1]); x.stroke(); }
+  x.strokeStyle = shade(mat.roof, -0.5); x.lineWidth = 1; x.beginPath(); x.moveTo(rA[0], rA[1]); x.lineTo(rB[0], rB[1]); x.stroke();
+  // dörr (vänster vägg) med karm
+  const d = lerp(L2, B2, 0.58), dw = 2.6 + size * 0.4, dh = Math.min(wh * 0.62, 9 + size);
+  x.fillStyle = '#d9c9a8'; poly(x, [[d[0] - dw - 0.6, d[1] - dw / 2 - 0.3], [d[0] + dw + 0.6, d[1] + dw / 2 + 0.3], [d[0] + dw + 0.6, d[1] + dw / 2 - dh - 0.6], [d[0] - dw - 0.6, d[1] - dw / 2 - dh - 0.6]]); x.fill();
+  x.fillStyle = '#3a2615'; poly(x, [[d[0] - dw, d[1] - dw / 2], [d[0] + dw, d[1] + dw / 2], [d[0] + dw, d[1] + dw / 2 - dh], [d[0] - dw, d[1] - dw / 2 - dh]]); x.fill();
+  x.strokeStyle = 'rgba(0,0,0,.4)'; x.lineWidth = 0.3; x.beginPath(); x.moveTo(d[0], d[1]); x.lineTo(d[0], d[1] - dh); x.stroke();
+  // fönster med luckor på båda väggarna
+  const win = (a, b, t, dir) => {
+    const p = lerp(a, b, t), ww = 2, wy = wh * 0.62, s = dir * 0.5;
+    x.fillStyle = '#2d2418'; poly(x, [[p[0] - ww, p[1] - wy - ww * s], [p[0] + ww, p[1] - wy + ww * s], [p[0] + ww, p[1] - wy + ww * s - 3.2], [p[0] - ww, p[1] - wy - ww * s - 3.2]]); x.fill();
+    x.fillStyle = 'rgba(255,214,120,.75)'; poly(x, [[p[0] - ww + 0.4, p[1] - wy - ww * s + 0.2], [p[0] + ww - 0.4, p[1] - wy + ww * s - 0.2], [p[0] + ww - 0.4, p[1] - wy + ww * s - 2.8], [p[0] - ww + 0.4, p[1] - wy - ww * s - 2.6]]); x.fill();
+    x.fillStyle = '#5c3a22'; x.fillRect(p[0] - ww - 1.1, p[1] - wy - ww * s - 3.4, 1, 3.6); x.fillRect(p[0] + ww + 0.1, p[1] - wy + ww * s - 3.4, 1, 3.6);
+  };
+  if (wh > 7) { win(L2, B2, 0.25, 1); win(B2, R2, 0.35, -1); if (size > 2) { win(B2, R2, 0.72, -1); win(L2, B2, 0.85, 1); } }
+  return { W, top, Hh, rA, rB, L: L2, B: B2, R: R2, wh, h };
 }
-// Bybo: 4 bilder för gång (ben och arm), lagets färg på tunikan. Spejaren rider.
-function person(team, frame, kind) {
-  const [c, x] = cv(16, 26), col = TEAM[team], sw = [0, 1.6, 0, -1.6][frame];
-  x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(8, 23.5, 5, 2, 0, 0, 7); x.fill();
-  if (kind === 'scout') {
-    x.fillStyle = '#7a5434'; x.beginPath(); x.ellipse(8, 17, 6.5, 3.4, 0, 0, 7); x.fill();
-    x.fillStyle = '#5c3e25'; x.fillRect(3 + sw * 0.4, 18, 1.4, 5); x.fillRect(11.5 - sw * 0.4, 18, 1.4, 5);
-    x.beginPath(); x.moveTo(13, 15); x.lineTo(16, 11); x.lineTo(15.5, 15.5); x.fill();
-    x.fillStyle = shade(col, 0.1); x.fillRect(6, 8, 4, 7); x.fillStyle = '#f0c9a0'; x.beginPath(); x.arc(8, 6, 2.4, 0, 7); x.fill();
-    x.fillStyle = shade(col, -0.3); x.fillRect(5.6, 3.2, 4.8, 1.6);
-  } else {
-    x.fillStyle = '#4b3a2a'; x.fillRect(6.2 + sw * 0.5, 17, 1.6, 6); x.fillRect(8.4 - sw * 0.5, 17, 1.6, 6);
-    x.fillStyle = shade(col, 0.15); x.beginPath(); x.moveTo(5, 10); x.lineTo(11, 10); x.lineTo(11.5, 18); x.lineTo(4.5, 18); x.fill();
-    x.fillStyle = shade(col, -0.2); x.fillRect(8, 10, 3.5, 8);
-    x.fillStyle = '#f0c9a0'; x.fillRect(3.6, 11 - sw * 0.6, 1.6, 4.5); x.fillRect(10.9, 11 + sw * 0.6, 1.6, 4.5);
-    x.beginPath(); x.arc(8, 7.5, 2.6, 0, 7); x.fill();
-    x.fillStyle = '#c9a25a'; x.beginPath(); x.ellipse(8, 5.6, 3.6, 1.3, 0, 0, 7); x.fill(); x.fillRect(6.4, 3.4, 3.2, 2.2);
+function chimney(x, at, mat) {
+  const [cx, cy] = at;
+  x.fillStyle = shade(mat.base, 0.05); x.fillRect(cx - 1.6, cy - 7, 1.8, 8); x.fillStyle = shade(mat.base, -0.3); x.fillRect(cx + 0.2, cy - 7, 1.4, 8);
+  x.fillStyle = '#2b2622'; x.fillRect(cx - 1.8, cy - 7.6, 3.6, 1);
+  return [cx, cy - 8];
+}
+function flag(x, px, py, team, big = 1) {
+  x.strokeStyle = '#3b2716'; x.lineWidth = 0.7 * big; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - 10 * big); x.stroke();
+  x.fillStyle = TEAM[team]; poly(x, [[px, py - 10 * big], [px + 6 * big, py - 8.6 * big], [px + 4.6 * big, py - 7.6 * big], [px + 6 * big, py - 6.4 * big], [px, py - 6.6 * big]]); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.25)'; x.fillRect(px, py - 10 * big, 2 * big, 0.8 * big);
+}
+const BCONF = { hall: { h: 17 }, house: { h: 11 }, mill: { h: 11 }, lumber: { h: 9, flat: true }, mine: { h: 8, flat: true } };
+function building(t, own, age = 0) {
+  const s = BT[t].size, conf = BCONF[t] || { h: 12 }, mat = MAT[Math.min(age, 3)], r = prng(t.length * 97 + age * 13 + 3);
+  const W = s * TW, extraTop = t === 'hall' ? 26 : t === 'mill' ? 18 : 6, extraR = W * 0.55;
+  const top0 = conf.h + (conf.flat ? 3 : s * 7 + 2) + 4, H = top0 + s * TH + 4 + extraTop;
+  const [c, x] = cv(W + extraR, H);
+  x.translate(0, extraTop);
+  const m = house(x, s, conf.h, mat, r, conf);
+  const out = { c, ox: W / 2, oy: m.top + m.Hh + extraTop, smoke: null };
+  if (t === 'hall') {
+    // torn vid takets vänstra ände, med flagga
+    const [tx, ty] = m.rA, tw = 5;
+    x.fillStyle = shade(mat.kind === 'log' ? '#8a6440' : mat.wall, 0.02); x.fillRect(tx - tw, ty - 14, tw, 18);
+    x.fillStyle = shade(mat.kind === 'log' ? '#8a6440' : mat.wall, -0.3); x.fillRect(tx, ty - 14, tw, 18);
+    x.fillStyle = '#2d2418'; x.fillRect(tx - 3, ty - 10, 1.4, 3); x.fillRect(tx + 1.5, ty - 10, 1.4, 3);
+    x.fillStyle = shade(mat.roof, 0.1); poly(x, [[tx - tw - 1, ty - 14], [tx, ty - 23], [tx, ty - 14]]); x.fill();
+    x.fillStyle = shade(mat.roof, -0.3); poly(x, [[tx, ty - 23], [tx + tw + 1, ty - 14], [tx, ty - 14]]); x.fill();
+    flag(x, tx, ty - 22, own, 1);
+    out.smoke = chimney(x, lerp(m.rA, m.rB, 0.7).map((v, i) => v + (i ? 3 : 2)), mat);
+    // vedtrave och tunnor
+    x.fillStyle = '#6b4a2b'; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(m.R[0] - 8 + k * 2.2, m.R[1] + 2 - k * 1.1, 1.3, 1.1, 0, 0, 7); x.fill(); }
+  } else if (t === 'house') {
+    out.smoke = chimney(x, lerp(m.rA, m.rB, 0.3).map((v, i) => v + (i ? 3 : 1)), mat);
+    flag(x, m.R[0] - 2, m.R[1] - m.wh + 1, own, 0.55);
+  } else if (t === 'mill') {
+    const [mx, my] = [m.rB[0] - 3, m.rB[1] - 1];
+    x.strokeStyle = '#5a4128'; x.lineWidth = 1.2;
+    for (const a of [0.5, 2.07, 3.64, 5.21]) {
+      x.beginPath(); x.moveTo(mx, my); x.lineTo(mx + Math.cos(a) * 14, my + Math.sin(a) * 14); x.stroke();
+      x.fillStyle = 'rgba(238,228,205,.9)'; poly(x, [lerp([mx, my], [mx + Math.cos(a) * 14, my + Math.sin(a) * 14], 0.3), [mx + Math.cos(a) * 14, my + Math.sin(a) * 14], [mx + Math.cos(a + 0.28) * 13, my + Math.sin(a + 0.28) * 13], lerp([mx, my], [mx + Math.cos(a + 0.28) * 13, my + Math.sin(a + 0.28) * 13], 0.3)]); x.fill();
+      x.strokeStyle = 'rgba(90,65,40,.5)'; x.lineWidth = 0.3; x.stroke(); x.strokeStyle = '#5a4128'; x.lineWidth = 1.2;
+    }
+    x.fillStyle = '#3b2716'; x.beginPath(); x.arc(mx, my, 1.3, 0, 7); x.fill();
+    x.fillStyle = '#c9a85a'; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(m.L[0] + 8 + k * 3, m.L[1] + 3 - k, 1.6, 1.2, 0, 0, 7); x.fill(); }   // säckar
+    flag(x, m.R[0] - 2, m.R[1] - m.wh + 1, own, 0.55);
+  } else if (t === 'lumber') {
+    for (let k = 0; k < 4; k++) for (let q = 0; q < 3 - (k > 1 ? 1 : 0); q++) { const px = m.R[0] - 16 + q * 3.2 + k * 1.6, py = m.R[1] + 4 - k * 2.2; x.fillStyle = '#7a5532'; x.beginPath(); x.ellipse(px, py, 1.5, 1.3, 0, 0, 7); x.fill(); x.fillStyle = '#c8a06a'; x.beginPath(); x.ellipse(px - 0.2, py, 0.9, 0.8, 0, 0, 7); x.fill(); }
+    x.fillStyle = '#9a9a9a'; poly(x, [[m.L[0] + 8, m.L[1] - 1], [m.L[0] + 12, m.L[1] + 1], [m.L[0] + 11, m.L[1] - 3]]); x.fill();   // yxa i stubbe
+    flag(x, m.R[0] - 2, m.R[1] - m.wh + 1, own, 0.55);
+  } else if (t === 'mine') {
+    x.fillStyle = '#6b4a2b'; x.fillRect(m.R[0] - 15, m.R[1] - 1, 7, 3); x.fillStyle = '#e0b83a'; x.fillRect(m.R[0] - 14, m.R[1] - 2.5, 2.2, 1.6); x.fillStyle = '#a8a39a'; x.fillRect(m.R[0] - 11.5, m.R[1] - 2.4, 2.2, 1.6);
+    x.fillStyle = '#2b2b2b'; x.beginPath(); x.arc(m.R[0] - 14, m.R[1] + 2.4, 1, 0, 7); x.arc(m.R[0] - 9, m.R[1] + 2.4, 1, 0, 7); x.fill();
+    flag(x, m.R[0] - 2, m.R[1] - m.wh + 1, own, 0.55);
   }
-  return c;
+  return out;
+}
+function site(s) {
+  const W = s * TW, Hh = s * TH, [c, x] = cv(W, Hh + 18), r = prng(s * 11);
+  diamond(x, W / 2, 18 + Hh / 2, W - 2, Hh - 1); x.fillStyle = '#9c7f55'; x.fill();
+  x.save(); diamond(x, W / 2, 18 + Hh / 2, W - 2, Hh - 1); x.clip(); for (let k = 0; k < 60; k++) { x.fillStyle = r() < 0.5 ? 'rgba(60,40,20,.3)' : 'rgba(220,200,160,.3)'; x.fillRect(r() * W, 18 + r() * Hh, 0.8, 0.5); } x.restore();
+  x.strokeStyle = '#5c3e22'; x.lineWidth = 1.1;
+  const posts = [[W / 2, 19], [4, 18 + Hh / 2], [W - 4, 18 + Hh / 2], [W / 2, 17 + Hh]];
+  for (const [px, py] of posts) { x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - 16); x.stroke(); }
+  x.lineWidth = 0.7; x.beginPath(); x.moveTo(posts[1][0], posts[1][1] - 12); x.lineTo(posts[3][0], posts[3][1] - 12); x.lineTo(posts[2][0], posts[2][1] - 12); x.stroke();
+  x.fillStyle = '#b08a5a'; for (let k = 0; k < 4; k++) x.fillRect(W * 0.3 + k * 1.2, 18 + Hh * 0.6 - k * 0.8, 8, 1.1);   // plankor
+  return { c, ox: W / 2, oy: 18 + Hh };
+}
+
+/* ---------- Folk ---------- */
+// Bybo: 4 bilder för gång, 2 för arbete med verktyg (yxa, hacka, korg, hammare). Ljus från vänster.
+const TOOLS = ['none', 'axe', 'pick', 'basket', 'hammer'];
+function person(team, frame, tool) {
+  const W = 22, H = 30, [c, x] = cv(W, H), col = TEAM[team], cx = 10, gy = 27;
+  const walk = frame < 4, sw = walk ? [0, 1.5, 0, -1.5][frame] : 0, work = walk ? 0 : frame - 4;
+  x.fillStyle = 'rgba(10,20,5,.32)'; x.beginPath(); x.ellipse(cx + 1.5, gy, 4.6, 1.7, 0, 0, 7); x.fill();
+  // ben och stövlar
+  x.fillStyle = '#4a3a2a'; x.fillRect(cx - 2 + sw * 0.5, gy - 8, 1.7, 7.5); x.fillStyle = '#3a2d20'; x.fillRect(cx + 0.4 - sw * 0.5, gy - 8, 1.7, 7.5);
+  x.fillStyle = '#2a1c10'; x.fillRect(cx - 2.4 + sw * 0.5, gy - 1.3, 2.4, 1.3); x.fillRect(cx + 0.2 - sw * 0.5, gy - 1.3, 2.4, 1.3);
+  // tunika med bälte och veck
+  const tg = x.createLinearGradient(cx - 3.5, 0, cx + 3.5, 0); tg.addColorStop(0, shade(col, 0.25)); tg.addColorStop(1, shade(col, -0.3));
+  x.fillStyle = tg; poly(x, [[cx - 3, gy - 17], [cx + 3, gy - 17], [cx + 3.8, gy - 7.5], [cx - 3.8, gy - 7.5]]); x.fill();
+  x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 0.3; x.beginPath(); x.moveTo(cx - 1, gy - 11); x.lineTo(cx - 1.4, gy - 7.6); x.moveTo(cx + 1.2, gy - 11); x.lineTo(cx + 1.6, gy - 7.6); x.stroke();
+  x.fillStyle = '#5a3a1e'; x.fillRect(cx - 3.3, gy - 11.6, 6.6, 1.1); x.fillStyle = '#c9a050'; x.fillRect(cx - 0.5, gy - 11.6, 1, 1.1);
+  // armar
+  const skin = '#eec39a', armBack = walk ? -sw * 0.6 : 0;
+  x.fillStyle = shade(col, -0.35); x.fillRect(cx + 2.6, gy - 16.5 + armBack, 1.6, 5);
+  x.fillStyle = skin; x.fillRect(cx + 2.7, gy - 11.6 + armBack, 1.4, 1.6);
+  // huvud, hår och hatt
+  x.fillStyle = skin; x.beginPath(); x.arc(cx, gy - 19.5, 2.4, 0, 7); x.fill();
+  x.fillStyle = 'rgba(160,100,60,.45)'; x.beginPath(); x.arc(cx + 0.9, gy - 19.2, 1.6, -0.6, 1.4); x.fill();
+  x.fillStyle = '#6a4424'; x.fillRect(cx - 2.4, gy - 20.5, 1, 2.4);
+  x.fillStyle = '#c9a25a'; x.beginPath(); x.ellipse(cx, gy - 21.3, 3.6, 1.1, 0, 0, 7); x.fill(); x.fillStyle = '#b08840'; x.beginPath(); x.ellipse(cx, gy - 22.4, 2.1, 1.4, 0, Math.PI, 0); x.fill(); x.fillRect(cx - 2.1, gy - 22.4, 4.2, 1);
+  x.fillStyle = '#2a1c10'; x.fillRect(cx + 0.9, gy - 19.9, 0.6, 0.6);
+  // främre arm med verktyg
+  const ang = tool === 'none' || walk ? 0.2 + sw * 0.12 : (work ? -1.5 : 0.5), ax = cx - 2.6, ay = gy - 16;
+  x.save(); x.translate(ax, ay); x.rotate(ang);
+  x.fillStyle = shade(col, 0.1); x.fillRect(-0.8, 0, 1.7, 4.6); x.fillStyle = skin; x.fillRect(-0.7, 4.4, 1.5, 1.6);
+  if (tool === 'axe' || tool === 'pick' || tool === 'hammer') {
+    x.fillStyle = '#7a5532'; x.fillRect(-0.4, 3.5, 0.8, 8);
+    x.fillStyle = '#b8b8b8';
+    if (tool === 'axe') poly(x, [[0.3, 9.5], [3.2, 8.6], [3.4, 11.8], [0.3, 11]]);
+    else if (tool === 'pick') poly(x, [[-3.6, 10.2], [0, 11], [3.6, 10.2], [0, 11.8]]);
+    else poly(x, [[-1.8, 10], [1.8, 10], [1.8, 12], [-1.8, 12]]);
+    x.fill(); x.fillStyle = 'rgba(255,255,255,.6)'; x.fillRect(0.6, 9.4, 1.6, 0.4);
+  }
+  x.restore();
+  if (tool === 'basket') { x.fillStyle = '#9a7040'; x.beginPath(); x.ellipse(cx - 3.5, gy - 10, 2.4, 1.7, 0, 0, 7); x.fill(); x.fillStyle = '#b01e3c'; for (const [bx, by] of [[-4.2, -11], [-3, -11.3], [-3.6, -10.4]]) { x.beginPath(); x.arc(cx + bx, gy + by, 0.6, 0, 7); x.fill(); } }
+  return { c, ox: cx, oy: gy };
+}
+function rider(team, frame) {
+  const W = 30, H = 30, [c, x] = cv(W, H), col = TEAM[team], cx = 15, gy = 27, f = frame % 4, leg = [0, 1.6, 0, -1.6][f];
+  x.fillStyle = 'rgba(10,20,5,.32)'; x.beginPath(); x.ellipse(cx + 1.5, gy, 9, 2.2, 0, 0, 7); x.fill();
+  // häst: kropp, ben, hals, huvud, man och svans
+  x.fillStyle = '#4a2e18'; for (const [lx, d] of [[cx - 6, leg], [cx - 3.5, -leg], [cx + 4, -leg], [cx + 6.3, leg]]) { x.fillRect(lx + d * 0.4, gy - 8, 1.5, 7.6); x.fillStyle = '#1e140c'; x.fillRect(lx + d * 0.4 - 0.1, gy - 1.2, 1.7, 1.2); x.fillStyle = '#4a2e18'; }
+  const hg = x.createLinearGradient(0, gy - 15, 0, gy - 7); hg.addColorStop(0, '#9a6a3e'); hg.addColorStop(1, '#5c3a20');
+  x.fillStyle = hg; x.beginPath(); x.ellipse(cx, gy - 10.5, 8.2, 3.9, 0, 0, 7); x.fill();
+  x.fillStyle = '#8a5e36'; poly(x, [[cx + 5, gy - 12], [cx + 9.6, gy - 19], [cx + 11.4, gy - 18], [cx + 8.4, gy - 10]]); x.fill();
+  x.fillStyle = '#7a5230'; x.beginPath(); x.ellipse(cx + 11.4, gy - 18.3, 2.6, 1.4, 0.5, 0, 7); x.fill();
+  x.fillStyle = '#2a1a10'; poly(x, [[cx + 5.4, gy - 13], [cx + 9.2, gy - 19.6], [cx + 9.8, gy - 18.4], [cx + 6.6, gy - 12.2]]); x.fill();
+  x.strokeStyle = '#2a1a10'; x.lineWidth = 1.1; x.beginPath(); x.moveTo(cx - 8, gy - 11.5); x.quadraticCurveTo(cx - 11, gy - 9, cx - 10, gy - 5); x.stroke();
+  x.fillStyle = col; poly(x, [[cx - 3, gy - 14.2], [cx + 3, gy - 14.2], [cx + 3.4, gy - 9], [cx - 3.4, gy - 9]]); x.fill();   // schabrak
+  // ryttare
+  x.fillStyle = shade(col, 0.15); poly(x, [[cx - 1.8, gy - 21], [cx + 2.2, gy - 21], [cx + 2.4, gy - 14], [cx - 2.2, gy - 14]]); x.fill();
+  x.fillStyle = '#3a2d20'; x.fillRect(cx - 0.6, gy - 14.5, 1.6, 4.5);
+  x.fillStyle = '#eec39a'; x.beginPath(); x.arc(cx + 0.2, gy - 23.2, 2.1, 0, 7); x.fill();
+  x.fillStyle = shade(col, -0.35); x.beginPath(); x.arc(cx + 0.2, gy - 23.9, 2.3, Math.PI, 0); x.fill();
+  x.strokeStyle = '#6a4a2a'; x.lineWidth = 0.6; x.beginPath(); x.moveTo(cx + 1.6, gy - 19); x.lineTo(cx + 9, gy - 17.4); x.stroke();   // tyglar
+  return { c, ox: cx, oy: gy };
 }
 const CARRY_COL = { food: '#c42b45', wood: '#8a5f35', gold: '#e0b83a', stone: '#9a9a9a' };
+const TOOL_FOR = { wood: 'axe', gold: 'pick', stone: 'pick', food: 'basket' };
 
+export function spriteSheet() { return { SP, bsp, SCALE }; }   // för testbilder
 export function initSprites(dpr) {
-  SCALE = Math.min(4, Math.max(2, Math.ceil(dpr * 1.5)));
+  SCALE = Math.min(4, Math.max(2, Math.ceil(dpr * 1.6)));
   tiles(); bush();
   for (let i = 0; i < 6; i++) tree(i);
-  rocks('gold', '#8b7a52', '#f2c641'); rocks('stone', '#9a958c', null);
-  for (const t of Object.keys(BT)) for (const own of [0, 1]) SP['b_' + t + own] = building(t, own);
+  rocks('gold', '#8a7a56', '#f2c641'); rocks('stone', '#9d988e', null);
   SP.site2 = site(2); SP.site3 = site(3);
-  for (const own of [0, 1]) for (let f = 0; f < 4; f++) { SP[`vil${own}_${f}`] = person(own, f, 'vil'); SP[`scout${own}_${f}`] = person(own, f, 'scout'); }
+  for (const own of [0, 1]) {
+    for (const tool of TOOLS) for (let f = 0; f < 6; f++) SP[`vil${own}_${tool}_${f}`] = person(own, f, tool);
+    for (let f = 0; f < 4; f++) SP[`scout${own}_${f}`] = rider(own, f);
+  }
+}
+// Byggnadssprites skapas när de behövs (per typ, lag och tidsålder).
+function bsp(t, own, age = 0) { const k = `b_${t}${own}_${age}`; return SP[k] || (SP[k] = building(t, own, age)); }
+function blit(ctx, sp, x, y, z, flip = false) {
+  const w = sp.c.width / SCALE * z, h = sp.c.height / SCALE * z;
+  if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.drawImage(sp.c, -sp.ox * z, y - sp.oy * z, w, h); ctx.restore(); }
+  else ctx.drawImage(sp.c, x - sp.ox * z, y - sp.oy * z, w, h);
 }
 
 /* ---------- Ritning ---------- */
-// cam: {x, y} = bildpunkt (före zoom) i skärmens mitt, z = zoom. view: {w, h} i CSS-px. sel: markerade id. ghost: byggspöke.
 export function draw(ctx, g, cam, view, opt) {
   const { sel, ghost, dpr, t } = opt, z = cam.z;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#0d0f0c'; ctx.fillRect(0, 0, view.w, view.h);
   const ox = view.w / 2 - cam.x * z, oy = view.h / 2 - cam.y * z;
   const sx = (px) => ox + px * z, sy = (py) => oy + py * z;
-  // Synliga rutor: hörnen på skärmen omräknade till rutor, med marginal för höga saker.
   const c = [[0, 0], [view.w, 0], [0, view.h], [view.w, view.h]].map(([a, b]) => unIso((a - ox) / z, (b - oy) / z));
   const x0 = Math.max(0, Math.floor(Math.min(...c.map((p) => p[0]))) - 1), x1 = Math.min(MAP_W - 1, Math.ceil(Math.max(...c.map((p) => p[0]))) + 1);
   const y0 = Math.max(0, Math.floor(Math.min(...c.map((p) => p[1]))) - 1), y1 = Math.min(MAP_H - 1, Math.ceil(Math.max(...c.map((p) => p[1]))) + 3);
   ctx.imageSmoothingEnabled = true;
-  const tw = TW * z, th = TH * z, wt = Math.floor(t * 1.5) % 2;
+  const tw = TW * z, th = TH * z, wt = Math.floor(t * 1.2) % 3;
+  const ter = (x, y) => (inMap(x, y) ? g.ter[y * MAP_W + x] : -1);
+  const shore = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * MAP_W + x;
     if (!g.explored[i]) continue;
-    const ter = g.ter[i], sp = ter === WATER ? SP['water' + ((wt + x + y) % 2)] : ter === SAND ? SP.sand : SP['grass' + ((x * 7 + y * 13) % 4)];
+    const tt = g.ter[i], h = (x * 7 + y * 13 + ((x * y) % 5)) % 8;
+    const sp = tt === WATER ? SP['water' + ((wt + x + y) % 3)] : tt === SAND ? SP['sand' + (h % 2)] : SP['grass' + h];
     const [px, py] = iso(x + 0.5, y + 0.5);
-    ctx.drawImage(sp, sx(px) - tw / 2, sy(py) - th / 2, tw, th);
+    ctx.drawImage(sp.c, sx(px) - tw / 2 - 0.3, sy(py) - th / 2 - 0.3, tw + 0.6, th + 0.6);
+    if (tt === WATER) shore.push(x, y);
   }
-  // Rutnät (användaren 2026-12-23): tunna linjer längs rutorna, tydligare medan ett bygge placeras. En enda path per bild.
+  // Strandkant: ljust skum där vatten möter land.
+  if (shore.length) {
+    ctx.beginPath();
+    for (let k = 0; k < shore.length; k += 2) {
+      const x = shore[k], y = shore[k + 1];
+      for (const [dx, dy, a, b] of [[0, -1, [x, y], [x + 1, y]], [1, 0, [x + 1, y], [x + 1, y + 1]], [0, 1, [x + 1, y + 1], [x, y + 1]], [-1, 0, [x, y + 1], [x, y]]]) {
+        const n = ter(x + dx, y + dy); if (n === WATER || n === -1) continue;
+        const [ax, ay] = iso(a[0], a[1]), [bx, by] = iso(b[0], b[1]); ctx.moveTo(sx(ax), sy(ay)); ctx.lineTo(sx(bx), sy(by));
+      }
+    }
+    ctx.strokeStyle = 'rgba(235,245,250,.55)'; ctx.lineWidth = Math.max(1, 1.4 * z); ctx.stroke();
+  }
   if (opt.grid || ghost) {
     ctx.beginPath();
-    for (let y = y0; y <= y1 + 1; y++) for (let x = x0; x <= x1; x++) {   // linjer längs x-axeln (rutornas övre vänstra kant)
+    for (let y = y0; y <= y1 + 1; y++) for (let x = x0; x <= x1; x++) {
       if (!g.explored[Math.min(y, MAP_H - 1) * MAP_W + x] && !(y > 0 && g.explored[(y - 1) * MAP_W + x])) continue;
-      const [ax, ay] = iso(x, y), [bx, by] = iso(x + 1, y);
-      ctx.moveTo(sx(ax), sy(ay)); ctx.lineTo(sx(bx), sy(by));
+      const [ax, ay] = iso(x, y), [bx, by] = iso(x + 1, y); ctx.moveTo(sx(ax), sy(ay)); ctx.lineTo(sx(bx), sy(by));
     }
-    for (let x = x0; x <= x1 + 1; x++) for (let y = y0; y <= y1; y++) {   // linjer längs y-axeln
+    for (let x = x0; x <= x1 + 1; x++) for (let y = y0; y <= y1; y++) {
       if (!g.explored[y * MAP_W + Math.min(x, MAP_W - 1)] && !(x > 0 && g.explored[y * MAP_W + x - 1])) continue;
-      const [ax, ay] = iso(x, y), [bx, by] = iso(x, y + 1);
-      ctx.moveTo(sx(ax), sy(ay)); ctx.lineTo(sx(bx), sy(by));
+      const [ax, ay] = iso(x, y), [bx, by] = iso(x, y + 1); ctx.moveTo(sx(ax), sy(ay)); ctx.lineTo(sx(bx), sy(by));
     }
-    ctx.strokeStyle = ghost ? 'rgba(255,255,255,.32)' : 'rgba(0,0,0,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = ghost ? 'rgba(255,255,255,.32)' : 'rgba(0,0,0,.14)'; ctx.lineWidth = 1; ctx.stroke();
   }
   // Saker sorterade efter djup (x + y).
-  const items = [];
-  const vis = (x, y) => inMap(x, y) && g.vis[y * MAP_W + x];
+  const items = [], vis = (x, y) => inMap(x, y) && g.vis[y * MAP_W + x];
   for (const n of g.nodes) {
     if (n.amt <= 0 || n.x < x0 || n.x > x1 || n.y < y0 || n.y > y1 || !g.explored[n.y * MAP_W + n.x]) continue;
     items.push([n.x + n.y + 1, 'n', n]);
   }
   for (const b of g.bld) {
     const s = BT[b.t].size;
-    if (b.x + s < x0 || b.x > x1 || b.y + s < y0 || b.y > y1) continue;
+    if (b.x + s < x0 || b.x > x1 + 2 || b.y + s < y0 || b.y > y1 + 2) continue;
     if (b.own !== 0 && !g.explored[(b.y + 1) * MAP_W + b.x + 1]) continue;
     items.push([b.x + b.y + s * 2 - 0.5, 'b', b]);
   }
@@ -213,53 +421,66 @@ export function draw(ctx, g, cam, view, opt) {
     items.push([u.x + u.y, 'u', u]);
   }
   items.sort((a, b) => a[0] - b[0]);
+  const smoke = [];
   for (const [, k, o] of items) {
     if (k === 'n') {
-      const [px, py] = iso(o.x + 0.5, o.y + 0.5), s = o.k === 'wood' ? SP['tree' + ((o.x * 3 + o.y * 5) % 6)] : o.k === 'food' ? SP.bush : SP[o.k];
-      const w = s.width / SCALE * z, h = s.height / SCALE * z, by = o.k === 'wood' ? 34 : 14;
-      ctx.drawImage(s, sx(px) - w / 2, sy(py) - by * z, w, h);
+      const [px, py] = iso(o.x + 0.5, o.y + 0.5), sp = o.k === 'wood' ? SP['tree' + ((o.x * 3 + o.y * 5) % 6)] : o.k === 'food' ? SP.bush : SP[o.k];
+      blit(ctx, sp, sx(px), sy(py) + 2 * z, z);
       if (sel.has(o.id)) ring(ctx, sx(px), sy(py), z, '#fff');
     } else if (k === 'b') {
-      const s = BT[o.t].size, [px, py] = iso(o.x + s, o.y + s);   // golvets nedersta hörn
+      const s = BT[o.t].size, [px, py] = iso(o.x + s, o.y + s), age = o.age || 0;
       if (o.prog < 1) {
-        const sp = SP['site' + s]; const w = sp.c.width / SCALE * z, h = sp.c.height / SCALE * z;
-        ctx.drawImage(sp.c, sx(px - 0) - sp.ox * z, sy(py - TH / 2) - (sp.oy - TH / 2) * z - 0, w, h);
+        blit(ctx, SP['site' + s], sx(px), sy(py), z);
         if (o.prog > 0) {   // huset växer fram nedifrån
-          const sp2 = SP['b_' + o.t + o.own], h2 = sp2.c.height / SCALE, cut = h2 * o.prog;
-          ctx.drawImage(sp2.c, 0, (h2 - cut) * SCALE, sp2.c.width, cut * SCALE, sx(px) - sp2.ox * z, sy(py) - sp2.oy * z + (h2 - cut) * z, sp2.c.width / SCALE * z, cut * z);
+          const sp = bsp(o.t, o.own, age), h2 = sp.c.height / SCALE, cut = Math.min(h2, (sp.oy + 2) * o.prog + 2);
+          const yTop = sp.oy - cut;
+          ctx.drawImage(sp.c, 0, Math.max(0, yTop) * SCALE, sp.c.width, cut * SCALE, sx(px) - sp.ox * z, sy(py) - cut * z, sp.c.width / SCALE * z, cut * z);
         }
-        bar(ctx, sx(px), sy(py) - (s * TH + 6) * z, z, o.prog);
+        bar(ctx, sx(px), sy(py) - (s * TH + 8) * z, z, o.prog);
       } else {
-        const sp = SP['b_' + o.t + o.own];
-        ctx.drawImage(sp.c, sx(px) - sp.ox * z, sy(py) - sp.oy * z, sp.c.width / SCALE * z, sp.c.height / SCALE * z);
-        if (o.q.length && o.own === 0) bar(ctx, sx(px), sy(py) - (s * TH + 30) * z, z, 1 - o.q[0].left / 12);
+        const sp = bsp(o.t, o.own, age);
+        blit(ctx, sp, sx(px), sy(py), z);
+        if (sp.smoke && g.vis[(o.y + 1) * MAP_W + o.x + 1]) smoke.push([sx(px) + (sp.smoke[0] - sp.ox) * z, sy(py) + (sp.smoke[1] - sp.oy) * z, o.id]);
+        if (o.q.length && o.own === 0) bar(ctx, sx(px), sy(py) - (s * TH + 34) * z, z, 1 - o.q[0].left / 12);
       }
       if (sel.has(o.id)) { const [cx, cy] = iso(o.x + s / 2, o.y + s / 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; diamondPath(ctx, sx(cx), sy(cy), s * TW * z, s * TH * z); ctx.stroke(); }
     } else {
-      const [px, py] = iso(o.x, o.y), f = o.moving ? Math.floor(t * 8 + o.id) % 4 : o.act ? (Math.floor(t * 4 + o.id) % 2) * 2 + 1 : 0;
+      const [px, py] = iso(o.x, o.y), flip = o.dir != null && Math.cos(o.dir) - Math.sin(o.dir) < 0;
       if (sel.has(o.id)) ring(ctx, sx(px), sy(py), z, '#fff');
-      const sp = SP[`${o.t}${o.own}_${f}`], w = sp.width / SCALE * z, h = sp.height / SCALE * z;
-      const flip = o.dir != null && Math.cos(o.dir) - Math.sin(o.dir) < 0;   // går åt vänster på skärmen
-      if (flip) { ctx.save(); ctx.translate(sx(px), 0); ctx.scale(-1, 1); ctx.drawImage(sp, -w / 2, sy(py) - 23.5 * z, w, h); ctx.restore(); }
-      else ctx.drawImage(sp, sx(px) - w / 2, sy(py) - 23.5 * z, w, h);
-      if (o.carry && o.carry.n > 0) { ctx.fillStyle = CARRY_COL[o.carry.k]; ctx.fillRect(sx(px) + (flip ? -6 : 3) * z, sy(py) - 15 * z, 3.2 * z, 3.2 * z); }
+      let sp;
+      if (o.t === 'scout') sp = SP[`scout${o.own}_${o.moving ? Math.floor(t * 9 + o.id) % 4 : 0}`];
+      else {
+        const tool = o.task === 'build' ? 'hammer' : o.job && (o.task === 'gather' || o.task === 'drop') ? TOOL_FOR[o.job] : 'none';
+        const f = o.moving ? Math.floor(t * 8 + o.id) % 4 : o.act ? 4 + (Math.floor(t * 3.2 + o.id) % 2) : 0;
+        sp = SP[`vil${o.own}_${tool}_${f}`];
+      }
+      blit(ctx, sp, sx(px), sy(py), z, flip);
+      if (o.carry && o.carry.n > 0 && o.moving) { ctx.fillStyle = CARRY_COL[o.carry.k]; ctx.fillRect(sx(px) + (flip ? -5.5 : 2.5) * z, sy(py) - 16 * z, 3.4 * z, 3 * z); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(sx(px) + (flip ? -5.5 : 2.5) * z, sy(py) - 13.4 * z, 3.4 * z, 0.5 * z); }
     }
   }
-  // Dimma: svart där ingen varit, mörkt där ingen ser just nu.
+  // Rök från skorstenar
+  for (const [cx, cy, id] of smoke) for (let k = 0; k < 4; k++) {
+    const p = ((t * 0.35 + k / 4 + id * 0.13) % 1);
+    ctx.fillStyle = `rgba(200,200,200,${0.35 * (1 - p)})`; ctx.beginPath(); ctx.arc(cx + Math.sin(p * 4 + id) * 2 * z + p * 5 * z, cy - p * 16 * z, (1.4 + p * 3) * z, 0, 7); ctx.fill();
+  }
+  // Dimma: svart där ingen varit, mörkt där ingen ser just nu (mjuk kant mot det synliga).
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * MAP_W + x;
     if (g.vis[i]) continue;
     const [px, py] = iso(x + 0.5, y + 0.5);
-    ctx.fillStyle = g.explored[i] ? 'rgba(8,10,14,.42)' : '#0d0f0c';
+    ctx.fillStyle = g.explored[i] ? 'rgba(8,10,14,.45)' : '#0d0f0c';
     diamondPath(ctx, sx(px), sy(py), tw + 1, th + 1); ctx.fill();
   }
   if (ghost) {
-    const s = BT[ghost.t].size, [px, py] = iso(ghost.x + s, ghost.y + s), sp = SP['b_' + ghost.t + '0'];
-    ctx.globalAlpha = 0.55; ctx.drawImage(sp.c, sx(px) - sp.ox * z, sy(py) - sp.oy * z, sp.c.width / SCALE * z, sp.c.height / SCALE * z); ctx.globalAlpha = 1;
+    const s = BT[ghost.t].size, [px, py] = iso(ghost.x + s, ghost.y + s);
+    ctx.globalAlpha = 0.6; blit(ctx, bsp(ghost.t, 0, ghost.age || 0), sx(px), sy(py), z); ctx.globalAlpha = 1;
     const [cx, cy] = iso(ghost.x + s / 2, ghost.y + s / 2);
-    ctx.fillStyle = ghost.ok ? 'rgba(80,220,120,.35)' : 'rgba(230,60,60,.45)'; ctx.strokeStyle = ghost.ok ? '#5fe08a' : '#ff5a5a'; ctx.lineWidth = 2;
+    ctx.fillStyle = ghost.ok ? 'rgba(80,220,120,.3)' : 'rgba(230,60,60,.42)'; ctx.strokeStyle = ghost.ok ? '#5fe08a' : '#ff5a5a'; ctx.lineWidth = 2;
     diamondPath(ctx, sx(cx), sy(cy), s * TW * z, s * TH * z); ctx.fill(); ctx.stroke();
   }
+  // Mjuk vinjett i kanterna (djup)
+  const vg = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * 0.45, view.w / 2, view.h / 2, Math.max(view.w, view.h) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.28)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, view.w, view.h);
   return { ox, oy };
 }
 function diamondPath(x, cx, cy, w, h) { x.beginPath(); x.moveTo(cx, cy - h / 2); x.lineTo(cx + w / 2, cy); x.lineTo(cx, cy + h / 2); x.lineTo(cx - w / 2, cy); x.closePath(); }
@@ -274,21 +495,17 @@ export function drawMini(ctx, g, size, cam, view) {
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const i = y * MAP_W + x;
     if (!g.explored[i]) continue;
-    const b = g.blk[i], ter = g.ter[i];
-    let col = ter === WATER ? '#3f7fb5' : ter === SAND ? '#d8c48a' : '#6fa64a';
+    const b = g.blk[i], tt = g.ter[i];
+    let col = tt === WATER ? '#3f7fb5' : tt === SAND ? '#d8c48a' : '#6fa64a';
     if (b < 0) { const n = g.nodes.find((q) => q.id === -b); col = n ? { wood: '#2f6b34', food: '#c42b45', gold: '#f2c641', stone: '#a8a39a' }[n.k] : col; }
     if (b > 0) { const o = g.bld.find((q) => q.id === b); if (o) col = TEAM[o.own]; }
-    if (!g.vis[i]) col = shadeHex(col);
+    if (!g.vis[i]) col = shade(col, -0.45);
     const [px, py] = mx(x, y); ctx.fillStyle = col; ctx.fillRect(px, py, k * 2 + 0.5, k + 0.5);
   }
   for (const u of g.units) if (u.own === 0 || g.vis[Math.floor(u.y) * MAP_W + Math.floor(u.x)]) { const [px, py] = mx(u.x, u.y); ctx.fillStyle = u.own ? '#ff7b6b' : '#fff'; ctx.fillRect(px - 1, py - 1, 2.5, 2.5); }
-  // ram för det som syns
   const corners = [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]].map(([a, b]) => unIso(cam.x + (a - view.w / 2) / cam.z, cam.y + (b - view.h / 2) / cam.z)).map(([x, y]) => mx(x, y));
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
-  return { k, mx };
 }
-const shadeHex = (c) => (c[0] === '#' ? shade(c, -0.45) : c);
-// Punkt på minikartan → ruta.
 export function miniToTile(px, py, size) {
   const k = size / (MAP_W + MAP_H), oy = (size - (MAP_W + MAP_H) * k * 0.5) / 2;
   const a = px / k - MAP_H, b = (py - oy) / (k * 0.5);

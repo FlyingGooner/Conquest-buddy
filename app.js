@@ -397,7 +397,13 @@ function registerSW() {
   if (self.trustedTypes && self.trustedTypes.createPolicy) {
     try { url = self.trustedTypes.createPolicy('cb-sw', { createScriptURL: (u) => { if (u !== 'sw.js') throw new Error('sw'); return u; } }).createScriptURL('sw.js'); } catch { /* policyn finns redan */ }
   }
-  navigator.serviceWorker.register(url).catch(() => { /* offline fungerar ändå när filerna redan finns */ });
+  // Ny version (användaren 2026-12-23): när en ny service worker tar över visas "Ladda om" tills man trycker.
+  // Spelet sparas först, så inget går förlorat. Letar efter uppdatering varje gång spelet visas igen.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register(url, { updateViaCache: 'none' }).then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => { /* offline fungerar ändå när filerna redan finns */ });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) snackbar('Ny version finns', 'Ladda om', () => { persist(); location.reload(); }, 0); });
 }
 try { start(); } catch (e) {
   document.getElementById('version').textContent = self.APP_VERSION || '?';

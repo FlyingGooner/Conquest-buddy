@@ -43,5 +43,5 @@ export function snackbar(text, action, fn, ms = 3500) {
   a.onclick = action ? () => { bar.hidden = true; fn(); } : null;
   bar.hidden = false;
   clearTimeout(snackTimer);
-  snackTimer = setTimeout(() => { bar.hidden = true; }, ms);
+  if (ms > 0) snackTimer = setTimeout(() => { bar.hidden = true; }, ms);   // 0 = ligger kvar tills man trycker
 }
