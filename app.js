@@ -1,6 +1,6 @@
 // app.js – Conquest buddy: start, spelloopen, pekstyrning (tryck, dra, håll + dra, nyp), panelen nedtill, ark och Bakåt.
 // Spellogiken ligger i game.js, ritningen i render.js, sparningen i store.js. Rendering av gränssnittet bara via el().
-import { newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize } from './game.js';
+import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize } from './game.js';
 import { initSprites, draw, drawMini, miniToTile, iso, unIso } from './render.js';
 import { loadGame, saveGame, saveSettings } from './store.js';
 import { topLayer, layerDepth, closeTop } from './nav.js';
@@ -83,6 +83,7 @@ function events() {
     else if (e.k === 'built') snackbar(`${BT[e.t].name} är klar`);
     else if (e.k === 'explored') snackbar('Spejaren har utforskat allt den når');
     else if (e.k === 'alarm') { snackbar('Fienden anfaller!', 'Visa', () => centerOn(e.x, e.y), 8000); if (navigator.vibrate) navigator.vibrate([60, 60, 60]); }
+    else if (e.k === 'tech' && !e.own) snackbar(`${TECH[e.tech].name} är klar: ${TECH[e.tech].desc.toLowerCase()}`, null, null, 5000);
     else if (e.k === 'age') snackbar(e.own ? `Motståndaren har nått ${AGES[e.n].name}` : `Ditt folk har nått ${AGES[e.n].name}!`, null, null, e.own ? 5000 : 6000);
     else if (e.k === 'lostb') snackbar(`${BT[e.t].name} förstördes`);
     else if (e.k === 'won' || e.k === 'lost') { persist(); S.build = null; S.sel.clear(); S.sheet = { kind: 'over' }; render(); if (navigator.vibrate) navigator.vibrate(e.k === 'won' ? [40, 40, 120] : 200); }
@@ -129,6 +130,12 @@ function trainBtns(b) {
     const next = AGES[g.age[0] + 1], busy = b.q.some((x) => x.t === 'age');
     out.push(tool('ageup', '⬆️', busy ? 'Utvecklas…' : next.name, costText(next.cost), { poor: busy || !afford(g, next.cost), disabled: busy ? true : null }));
   }
+  for (const k of TECH_IDS.filter((k) => TECH[k].at === b.t)) {   // uppgraderingar (teknikträdet)
+    const T = TECH[k], st = techState(g, k);
+    if (st === 'done') out.push(tool('noop', '✅', T.name, T.desc, { disabled: true, class: 'tool done' }));
+    else if (st === 'locked') out.push(tool('noop', '🔒', T.name, '🔒 ' + AGES[T.age].name, { poor: true, disabled: true }));
+    else out.push(tool('research', '📜', T.name, st === 'busy' ? 'Forskas…' : costText(T.cost), { 'data-k': k, poor: st === 'busy' || !afford(g, T.cost), disabled: st === 'busy' ? true : null, title: T.desc }));
+  }
   if (b.q.length) out.push(btn('↶ Ta bort', 'untrain', { class: 'tool' }));
   if (b.t === 'hall') out.push(el('label', { class: 'tool check-tool' }, el('input', { type: 'checkbox', 'data-on': 'autotrain', checked: g.autoTrain ? true : null }), el('span', { text: '🔁 Bybor hela tiden' })));
   return out;
@@ -159,9 +166,9 @@ function renderPanel() {
     else if (b.prog < 1) { info = `Byggs: ${Math.floor(b.prog * 100)} %`; tools = [btn('✕ Avbryt bygget', 'cancelsite', { class: 'tool' })]; }
     else {
       const q = b.q[0];
-      info = (q ? (q.t === 'age' ? `Utvecklas till ${AGES[g.age[0] + 1].name} (${Math.ceil(q.left)} s)` : `Tränar ${b.q.length} (${Math.ceil(q.left)} s)`)
+      info = (q ? (q.t === 'age' ? `Utvecklas till ${AGES[g.age[0] + 1].name} (${Math.ceil(q.left)} s)` : q.t === 'tech' ? `Forskar: ${TECH[q.k].name} (${Math.ceil(q.left)} s)` : `Tränar ${b.q.length} (${Math.ceil(q.left)} s)`)
         : BT[b.t].trains && popUsed(g) >= popCap(g) ? 'Fullt – bygg fler hus' : BT[b.t].drop.length ? 'Tar emot ' + BT[b.t].drop.map((k) => KIND_NAME[k].toLowerCase()).join(' och ') : BT[b.t].pop ? '+5 befolkning' : BT[b.t].atk ? 'Skjuter på fiender inom ' + BT[b.t].rng + ' rutor' : b.t === 'gate' ? 'Ditt folk går igenom, fienden inte' : '') + hp(b, bMax(g, b));
-      if (BT[b.t].trains) tools = trainBtns(b);
+      if (BT[b.t].trains || TECH_IDS.some((k) => TECH[k].at === b.t)) tools = trainBtns(b);
     }
   } else if (sel.nodes.length) {
     const n = sel.nodes[0]; title = ICON[n.k] + ' ' + KIND_NAME[n.k]; info = `${Math.ceil(n.amt)} kvar`;
@@ -175,7 +182,7 @@ function renderPanel() {
     btn(`⚔ ${nArmy}`, 'armysel', { class: 'chip', 'aria-label': 'Alla soldater', title: 'Alla soldater' }), btn('🏰', 'home', { class: 'chip', 'aria-label': 'Till stadskärnan' })];
   const key = JSON.stringify([title, info, tools.map((t) => (t ? t.className + t.textContent + t.disabled : '')), idle, nArmy, S.sel.size, !!S.build, g.autoTrain, showTabs, S.tab]);
   if (key === lastPanel) return; lastPanel = key;
-  panel.replaceChildren(el('div', { class: 'p-head' }, ...top), el('div', { class: 'p-quick' }, ...quick), showTabs ? tabs() : null, el('div', { class: 'p-tools' + (S.build ? ' two' : '') }, ...tools));
+  panel.replaceChildren(...[el('div', { class: 'p-head' }, ...top), el('div', { class: 'p-quick' }, ...quick), showTabs ? tabs() : null, el('div', { class: 'p-tools' + (S.build ? ' two' : '') }, ...tools)].filter(Boolean));
 }
 function taskText(u) {
   if (u.task === 'attack') return 'Slåss';
@@ -395,6 +402,7 @@ const ACTS = {
   },
   train: (t) => { const h = selection().blds[0], u = t.dataset.u || 'vil'; if (!h) return; if (!train(S.g, h.id, u)) snackbar(popUsed(S.g) >= popCap(S.g) ? 'Fullt – bygg fler hus' : 'Inte tillräckligt: ' + costText(unitCost(S.g, u))); lastPanel = ''; },
   train5: (t) => { const h = selection().blds[0], u = (t && t.dataset.u) || 'vil'; if (h) { const n = train(S.g, h.id, u, 5); snackbar(n ? `${n} × ${UT[u].name} i kö` : 'Kan inte träna fler nu'); lastPanel = ''; } },
+  research: (t) => { const b = bldById(S.g, [...S.sel][0]); if (b && research(S.g, b.id, t.dataset.k)) snackbar(`Forskar: ${TECH[t.dataset.k].name}`); else snackbar('Inte tillräckligt: ' + costText(TECH[t.dataset.k].cost)); lastPanel = ''; },
   ageup: () => { if (!ageUp(S.g)) { const n = AGES[S.g.age[0] + 1]; snackbar(n ? 'Inte tillräckligt: ' + costText(n.cost) : 'Högsta åldern'); } else snackbar(`Ditt folk utvecklas till ${AGES[S.g.age[0] + 1].name}`); lastPanel = ''; },
   charge: () => { const ids = selection().units.map((u) => u.id), n = charge(S.g, ids); snackbar(n > 0 ? `${n} soldater anfaller` : n < 0 ? 'Ingen känd fiende – utforska först' : 'Inga soldater valda'); lastPanel = ''; },
   regroup: () => { const n = regroup(S.g, selection().units.map((u) => u.id)); if (n) snackbar('Soldaterna går hem'); lastPanel = ''; },
@@ -431,7 +439,7 @@ addEventListener('pagehide', persist);
 // Nytt spel på den valda sparplatsen, med land, storlek och svårighet från inställningarna (Nytt spel-arket).
 function startNew() {
   if (S.newSlot != null) { persist(); S.set.slot = S.newSlot; S.newSlot = null; }
-  S.g = newGame(undefined, { size: S.set.size, diff: S.set.diff, civ: S.set.civ }); S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; S.paused = false;
+  S.g = newGame(undefined, { size: S.set.size, map: S.set.map, dens: S.set.dens, diff: S.set.diff, civ: S.set.civ }); S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; S.paused = false;
   saveSettings(S.set); persist(); goHome(); render();
   snackbar(`${CIVS[S.g.civ[0]].flag} Ett nytt läger! Placera ett hus, så går byggarna dit.`, null, null, 5000);
 }
@@ -447,7 +455,7 @@ function openSlot(i) {
 function onImported(reload) {
   S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null;
   if (reload || !S.g) { try { S.g = loadGame(S.set.slot); } catch { S.g = null; } }
-  if (!S.g) S.g = newGame(undefined, { size: S.set.size, diff: S.set.diff, civ: S.set.civ });
+  if (!S.g) S.g = newGame(undefined, { size: S.set.size, map: S.set.map, dens: S.set.dens, diff: S.set.diff, civ: S.set.civ });
   setSize(S.g.size); goHome(); render();
 }
 

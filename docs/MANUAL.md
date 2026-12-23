@@ -3,7 +3,7 @@
 Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom fyra tidsåldrar och försvara dig mot ett annat folk. Allt sparas på enheten.
 
 ## Kom igång
-- Under **Meny → Sparade spel** finns tre platser. **Nytt spel** låter dig välja land, kartans storlek (liten, mellan, stor) och svårighet (lätt, normal, svår).
+- Under **Meny → Sparade spel** finns tre platser. **Nytt spel** låter dig välja land, kartans storlek (liten, mellan, stor), karttyp, utrymme och svårighet (lätt, normal, svår).
 - Du börjar med en stadskärna, tre bybor och en spejare. Byborna samlar av sig själva enligt fördelningen.
 - Tryck på **Hus** nedtill. Huset visas mitt på kartan: dra kartan så att det hamnar rätt (grönt = går att bygga) och tryck **✓ Bygg**. Byggarna går dit av sig själva.
 - Tryck på stadskärnan och sedan **Bybo** för att träna fler. Håll på knappen för fem på en gång, eller slå på **Bybor hela tiden**.
@@ -11,6 +11,11 @@ Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom
 ## Länder
 - Åtta länder med två fördelar var, hämtade ur historien: Sverige (gruvorna, fotfolket), England (långbågen, jordbruket), Frankrike (artilleriet, riddarna), Ryssland (stort folk, skogarna), Spanien (silvret, pikenerarna), Mongoliet (stäppens ryttare), Kina (muren, risodlingen) och Osmanska riket (de stora kanonerna).
 - Motståndaren får ett annat land.
+
+## Kartor
+- Fyra karttyper, alltid slumpade: **Fastland** (ängar, skog och några sjöar), **Skogsland** (täta skogar, smala gläntor), **Sjöland** (många sjöar med vadställen) och **Stäpp** (öppen slätt, lite skog, mer guld och sten).
+- **Utrymme** väljer hur stor gläntan runt baserna är: **Öppen** ger gott om plats att bygga, **Tät** är trång men lätt att försvara.
+- Det finns inga båtar än, så hela kartan går alltid att gå över.
 
 ## Tidsåldrar
 - **Läger → Bygd → Fäste → Rike.** Tryck på stadskärnan och sedan på nästa ålder. Det kostar resurser och tar en stund.
@@ -34,6 +39,13 @@ Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom
 - **Mur** och **Port**: placera en bit i taget (tryck **✓ Bygg** för varje bit, **✓ Klar** när du är nöjd). Ditt folk går genom portar, fienden inte.
 - **Mur runt basen** lägger ut en hel ring med en port på varje sida, tre rutor utanför det du byggt. Byggarna tar den bit för bit.
 - **Torn** skjuter pilar på fiender inom sex rutor. Stadskärnan skjuter också.
+
+## Uppgraderingar
+- Tryck på en färdig byggnad för att se dess uppgraderingar (📜). Varje uppgradering forskas en gång och gäller hela ditt folk.
+- Kvarn: Järnplog (mat +15 %). Sågverk: Bågsåg (trä +15 %). Gruvläger: Gruvlampor (guld och sten +15 %).
+- Stadskärna (Bygd): Handkärror (bybor bär 15) och Murbruk (murar, portar och torn +25 % liv).
+- Kasern: Härdat stål (+1 skada), Ringbrynja (Fäste, +20 % liv). Stall: Hästskor (+10 % fart), Hästrustning (Fäste, ryttare +20 % liv). Gjuteri: Finare krut (kanoner +1 räckvidd, +15 % skada).
+- Motståndaren forskar också, utom på Lätt.
 
 ## Strid
 - **Kasern**: spjutmän (bra mot ryttare) och bågskyttar (skjuter på håll). **Stall**: ryttare (snabba, bra mot bågskyttar) och spejare. **Gjuteri**: kanoner (förstör byggnader och murar).

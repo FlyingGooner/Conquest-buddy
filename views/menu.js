@@ -1,5 +1,5 @@
 // views/menu.js – arken: Meny (inställningar, hjälp, Data, Alla mina appar, Om), Fördela folk och Nytt spel?
-import { KINDS, targets, counts, AGES, CIVS, CIV_IDS, DIFF, SIZES } from '../game.js';
+import { KINDS, targets, counts, AGES, CIVS, CIV_IDS, DIFF, SIZES, MAPS, MAP_IDS, DENS, DENS_IDS } from '../game.js';
 import { S, el, btn, ICON, KIND_NAME } from '../ui.js';
 import { saveSettings, slotInfo } from '../store.js';
 import { dataCard, ACTS as DATA_ACTS } from './data.js';
@@ -35,10 +35,10 @@ const mmss = (t) => `${Math.floor(t / 60)} min`;
 function slotsCard() {
   return el('section', { class: 'card' }, el('h2', { text: 'Sparade spel' }),
     [0, 1, 2].map((i) => {
-      const s = i === S.set.slot && S.g ? { civ: S.g.civ[0], size: S.g.size, diff: S.g.diff, t: S.g.t, age: S.g.age[0], over: S.g.over } : slotInfo(i), on = i === S.set.slot;
+      const s = i === S.set.slot && S.g ? { civ: S.g.civ[0], map: S.g.map, size: S.g.size, diff: S.g.diff, t: S.g.t, age: S.g.age[0], over: S.g.over } : slotInfo(i), on = i === S.set.slot;
       return el('div', { class: 'slot' + (on ? ' on' : '') },
         el('div', { class: 'slot-txt' }, el('b', { text: `Plats ${i + 1}` + (on ? ' · spelas nu' : '') }),
-          el('span', { class: 'muted small', text: s ? `${CIVS[s.civ].flag} ${CIVS[s.civ].name} · ${AGES[s.age].name} · ${SIZE_NAME[s.size]} karta · ${DIFF[s.diff].name} · ${mmss(s.t)}${s.over ? (s.over === 'won' ? ' · vunnet' : ' · förlorat') : ''}` : 'Tom' })),
+          el('span', { class: 'muted small', text: s ? `${CIVS[s.civ].flag} ${CIVS[s.civ].name} · ${AGES[s.age].name} · ${SIZE_NAME[s.size]} karta · ${MAPS[s.map || 'land'].name} · ${DIFF[s.diff].name} · ${mmss(s.t)}${s.over ? (s.over === 'won' ? ' · vunnet' : ' · förlorat') : ''}` : 'Tom' })),
         on ? btn('Nytt spel', 'newq', { class: 'btn small' }) : btn(s ? 'Spela' : 'Nytt spel', 'slot', { class: 'btn small' + (s ? ' primary' : ''), 'data-v': i }));
     }));
 }
@@ -72,6 +72,11 @@ function newq() {
     el('div', { class: 'civ-info' }, el('b', { text: c.flag + ' ' + c.name }), el('span', { class: 'muted small', text: c.why }), el('ul', { class: 'help-list' }, c.perks.map((p) => el('li', { text: p })))),
     el('h3', { text: 'Karta' }),
     el('div', { class: 'chips' }, Object.keys(SIZES).map((k) => chip('size', k, S.set.size === k, SIZE_NAME[k]))),
+    el('div', { class: 'chips' }, MAP_IDS.map((k) => chip('map', k, (S.set.map || 'land') === k, MAPS[k].name))),
+    el('p', { class: 'muted small', text: MAPS[S.set.map || 'land'].desc }),
+    el('h3', { text: 'Utrymme' }),
+    el('div', { class: 'chips' }, DENS_IDS.map((k) => chip('dens', k, (S.set.dens || 'normal') === k, DENS[k].name))),
+    el('p', { class: 'muted small', text: { open: 'Stora gläntor runt baserna och glesare skog: gott om plats att bygga.', normal: 'Lagom plats runt basen.', tight: 'Små gläntor och täta skogar: trångt men lätt att försvara.' }[S.set.dens || 'normal'] }),
     el('h3', { text: 'Svårighet' }),
     el('div', { class: 'chips' }, DIFF.map((d, i) => chip('diff', i, S.set.diff === i, d.name))),
     el('p', { class: 'muted small', text: ['Motståndaren samlar långsammare och anfaller sent med små styrkor.', 'Motståndaren anfaller efter ungefär 8 minuter, sedan oftare och större.', 'Motståndaren samlar snabbare, anfaller tidigt och tar med kanoner.'][S.set.diff] }),
@@ -99,6 +104,8 @@ export const ACTS = {
   newok: (t, c) => c.newGame(),
   civ: (t, c) => { S.set.civ = t.dataset.v; c.render(); },
   size: (t, c) => { S.set.size = t.dataset.v; c.render(); },
+  map: (t, c) => { S.set.map = t.dataset.v; c.render(); },
+  dens: (t, c) => { S.set.dens = t.dataset.v; c.render(); },
   diff: (t, c) => { S.set.diff = +t.dataset.v; c.render(); },
   slot: (t, c) => c.openSlot(+t.dataset.v),
 };

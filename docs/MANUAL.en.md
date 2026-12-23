@@ -3,7 +3,7 @@
 An original strategy game in portrait mode: choose a country, lead your people through four ages and defend yourself against another people. Everything is saved on the device.
 
 ## Getting started
-- Under **Menu → Saved games** there are three slots. **New game** lets you choose a country, the map size (small, medium, large) and the difficulty (easy, normal, hard).
+- Under **Menu → Saved games** there are three slots. **New game** lets you choose a country, the map size (small, medium, large), map type, space and the difficulty (easy, normal, hard).
 - You start with a town centre, three villagers and a scout. The villagers gather by themselves according to the allocation.
 - Tap **House** at the bottom. The house appears in the middle of the map: drag the map so it is in the right place (green = can be built) and tap **✓ Build**. The builders walk there by themselves.
 - Tap the town centre and then **Villager** to train more. Hold the button for five at once, or turn on **Villagers all the time**.
@@ -11,6 +11,11 @@ An original strategy game in portrait mode: choose a country, lead your people t
 ## Countries
 - Eight countries with two advantages each, taken from history: Sweden (the mines, the infantry), England (the longbow, farming), France (the artillery, the knights), Russia (a large people, the forests), Spain (the silver, the pikemen), Mongolia (the riders of the steppe), China (the Great Wall, rice farming) and the Ottoman Empire (the great cannons).
 - The opponent gets another country.
+
+## Maps
+- Four map types, always random: **Mainland** (meadows, forest and a few lakes), **Woodland** (dense forests, narrow clearings), **Lakeland** (many lakes with fords) and **Steppe** (open plains, little forest, more gold and stone).
+- **Space** chooses how large the clearing around the bases is: **Open** gives plenty of room to build, **Tight** is cramped but easy to defend.
+- There are no boats yet, so the whole map can always be crossed on foot.
 
 ## Ages
 - **Camp → Village → Stronghold → Kingdom.** Tap the town centre and then the next age. It costs resources and takes a while.
@@ -34,6 +39,13 @@ An original strategy game in portrait mode: choose a country, lead your people t
 - **Wall** and **Gate**: place one piece at a time (tap **✓ Build** for each piece, **✓ Done** when you are happy). Your people pass through gates, the enemy does not.
 - **Wall around the base** lays out a whole ring with a gate on each side, three tiles outside what you have built. The builders take it piece by piece.
 - **Towers** shoot arrows at enemies within six tiles. The town centre shoots too.
+
+## Upgrades
+- Tap a finished building to see its upgrades (📜). Each upgrade is researched once and applies to all your people.
+- Mill: Iron plough (food +15 %). Sawmill: Bow saw (wood +15 %). Mining camp: Mine lamps (gold and stone +15 %).
+- Town centre (Village): Handcarts (villagers carry 15) and Mortar (walls, gates and towers +25 % health).
+- Barracks: Tempered steel (+1 damage), Chain mail (Stronghold, +20 % health). Stable: Horseshoes (+10 % speed), Horse armour (Stronghold, riders +20 % health). Foundry: Finer powder (cannons +1 range, +15 % damage).
+- The opponent researches too, except on Easy.
 
 ## Battle
 - **Barracks**: spearmen (good against riders) and archers (shoot from a distance). **Stable**: riders (fast, good against archers) and scouts. **Foundry**: cannons (destroy buildings and walls).

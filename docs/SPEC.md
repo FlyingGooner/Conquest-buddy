@@ -23,6 +23,13 @@ Eget strategispel (realtid, uppifrån och snett, isometriskt rutnät) för mobil
 - Dimma i två lager: svart = aldrig sett, mörkt = sett men inte nu. Motståndarens enheter syns bara där du ser.
 - Ett annat folk i norr. Upptäcks det kommer ett meddelande med väderstreck.
 
+## Karttyper och utrymme (0.4, användaren 2026-12-23)
+- Inga båtar än: varje landbit kopplas till basen med vadställen (`connect()`), testat för alla typer och storlekar.
+- Fyra slumpade stilar med egna namn (`MAPS`): Fastland, Skogsland, Sjöland, Stäpp. Utrymme (`DENS`): Öppen, Normal, Tät styr gläntan runt baserna (12/10/7 rutor), skog och vatten.
+
+## Teknikträd (0.4)
+- Tio uppgraderingar (`TECH` i `game.js`), forskas en gång i en byggnad, samma slags effekter som länderna (`mods()`). Motståndaren forskar på Normal och Svår.
+
 ## Länder (0.3, användaren 2026-12-23)
 - Åtta länder med två fördelar var ur historien (egna siffror): Sverige, England, Frankrike, Ryssland, Spanien, Mongoliet, Kina, Osmanska riket (`CIVS` i `game.js`). Motståndaren får ett annat land.
 
@@ -49,4 +56,4 @@ Eget strategispel (realtid, uppifrån och snett, isometriskt rutnät) för mobil
 Som de andra apparna: CSP `connect-src 'none'`, inga externa resurser, `textContent`/`el()`, `validate()` på allt som läses in, krypterad backup-fil (U5), `sessionStorage` bara för startskyddet.
 
 ## Plan
-- 0.4 flera motståndare, kartyper, fler segervillkor, uppgraderingar per byggnad (teknikträd).
+- 0.5 flera motståndare (2–4 folk på större kartor), fler segervillkor.

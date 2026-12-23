@@ -205,3 +205,32 @@ T.test('backup: trasig plats ger null i exporten, filen går ändå att läsa; t
   T.ok(!r2.error); T.eq(r2.data.bad, 1); T.eq(MAP_W, 48);
   delete globalThis.localStorage;
 });
+
+/* ---------- 0.4.0 ---------- */
+T.test('karttyper och utrymme: alla går att gå över (inga båtar), öppen ger större glänta', () => {
+  for (const map of G2.MAP_IDS) for (const dens of G2.DENS_IDS) for (const s of [1, 2, 3]) {
+    const g = newGame(s * 101, { map, dens, size: s === 3 ? 'large' : 'small' });
+    T.ok(G2.walkable(g), `${map}/${dens}/${s}`); T.eq(g.map, map); T.eq(g.dens, dens);
+  }
+  T.ok(G2.DENS.open.clear > G2.DENS.tight.clear);
+  setSize('medium');
+});
+T.test('teknikträd: forska i byggnaden, effekten gäller, en gång', () => {
+  const g = newGame(21), hall = g.bld.find((b) => b.own === 0 && b.t === 'hall');
+  g.res = { food: 5000, wood: 5000, gold: 5000, stone: 5000 };
+  T.ok(!G2.research(g, hall.id, 'cart'), 'Handkärror kräver Bygd');
+  g.age[0] = 1; T.ok(G2.research(g, hall.id, 'cart')); T.eq(G2.techState(g, 'cart'), 'busy'); T.ok(!G2.research(g, hall.id, 'cart'), 'inte två gånger');
+  T.eq(G2.carryOf(g, 0), 10); run(g, G2.TECH.cart.time + 0.5); T.eq(G2.carryOf(g, 0), 15); T.eq(G2.techState(g, 'cart'), 'done');
+  T.ok(G2.research(g, hall.id, 'mortar')); run(g, 31);
+  const w = place(g, 'wall', hall.x + 5, hall.y + 5).ok || place(g, 'wall', hall.x - 3, hall.y).ok;
+  if (w) T.eq(G2.bMax(g, w), Math.round(350 * (1 + 0.15) * 1.25));
+  const back = validate(JSON.parse(JSON.stringify(pack(g)))); T.eq(back.tech[0], ['cart', 'mortar']);
+});
+T.test('teknik i kön sparas och läses in', () => {
+  const g = newGame(22), hall = g.bld.find((b) => b.own === 0 && b.t === 'hall');
+  g.res = { food: 5000, wood: 5000, gold: 5000, stone: 5000 }; g.age[0] = 1; G2.research(g, hall.id, 'cart');
+  const back = validate(JSON.parse(JSON.stringify(pack(g))));
+  T.eq(back.bld.find((b) => b.t === 'hall' && b.own === 0).q[0].k, 'cart');
+  const bad = pack(g); bad.bld[0].q = [{ t: 'tech', k: '__proto__', left: 3 }, { t: 'tech', k: 'steel', left: 3 }];
+  T.eq(validate(JSON.parse(JSON.stringify(bad))).bld[0].q.length, 0, 'okänd eller fel byggnad släpps');
+});

@@ -2,7 +2,7 @@
 // Allt som läses in (localStorage eller backup-fil) går igenom validate(): okända fält tas bort, tal och listor kontrolleras,
 // prototyp-namn godtas aldrig. Kartans terräng sparas inte (den skapas av fröet); bara resursernas mängd, byggen och folk.
 // Ingen DOM; testas i Node (tools/tests/unit.test.js).
-import { MAP_W, MAP_H, BT, UT, KINDS, SIZES, DIFF, AGES, CIVS, CIV_IDS, setSize, uMax, bMax, attach, rebuildBlock, updateVision } from './game.js';
+import { MAP_W, MAP_H, BT, UT, KINDS, SIZES, DIFF, AGES, CIVS, CIV_IDS, MAPS, DENS, TECH, TECH_IDS, setSize, uMax, bMax, attach, rebuildBlock, updateVision } from './game.js';
 
 export const APP = 'conquest-buddy', FORMAT = 1, MAX_CHARS = 8e6;   // FORMAT = kuvertet; spelet har egen version (v 1 eller 2)
 export const KEY = { game: 'cb.game', settings: 'cb.settings' };
@@ -33,7 +33,7 @@ function vBld(b) {
   if (!t || !id) return null;
   const s = BT[t].size, o = { id, t, x: int(b.x, 0, MAP_W - s, 0), y: int(b.y, 0, MAP_H - s, 0), own: b.own === 1 ? 1 : 0, prog: num(b.prog, 0, 1, 0), hp: typeof b.hp === 'number' ? num(b.hp, 1, 1e5, 1) : null, cd: 0, q: [] };
   const can = BT[t].trains || [];
-  if (Array.isArray(b.q)) o.q = b.q.filter((x) => isObj(x) && (can.includes(x.t) || (x.t === 'age' && t === 'hall'))).slice(0, 10).map((x) => ({ t: x.t, left: num(x.left, 0, 120, 12) }));
+  if (Array.isArray(b.q)) o.q = b.q.filter((x) => isObj(x) && (can.includes(x.t) || (x.t === 'age' && t === 'hall') || (x.t === 'tech' && typeof x.k === 'string' && TECH_IDS.includes(x.k) && TECH[x.k].at === t))).slice(0, 10).map((x) => (x.t === 'tech' ? { t: 'tech', k: x.k, left: num(x.left, 0, 120, 12) } : { t: x.t, left: num(x.left, 0, 120, 12) }));
   return o;
 }
 function vNode(n) {
@@ -50,9 +50,10 @@ export function validate(p) {
   if (!isObj(p) || (p.v !== 1 && p.v !== 2) || !Number.isInteger(p.seed)) return null;
   const size = pick(p.size, Object.keys(SIZES), 'medium'), diff = [0, 1, 2].includes(p.diff) ? p.diff : 1;
   setSize(size);
+  const map = pick(p.map, Object.keys(MAPS), 'land'), dens = pick(p.dens, Object.keys(DENS), 'normal'), vTech = (a) => (Array.isArray(a) ? [...new Set(a.filter((k) => TECH_IDS.includes(k)))] : []), tech = Array.isArray(p.tech) ? p.tech : [];
   const ai = isObj(p.ai) ? p.ai : {}, age = Array.isArray(p.age) ? p.age : [];
   const civ = Array.isArray(p.civ) ? p.civ : [], mine = pick(civ[0], CIV_IDS, 'se'), foe = pick(civ[1], CIV_IDS.filter((c) => c !== mine), CIV_IDS.find((c) => c !== mine));
-  const g = { v: 2, seed: p.seed, size, diff, civ: [mine, foe], t: num(p.t, 0, 1e7, 0), nid: 1, res: vRes(p.res), nodes: [], units: [], bld: [], enemy: [0, 0], met: p.met === true,
+  const g = { v: 2, seed: p.seed, size, map, dens, tech: [vTech(tech[0]), vTech(tech[1])], diff, civ: [mine, foe], t: num(p.t, 0, 1e7, 0), nid: 1, res: vRes(p.res), nodes: [], units: [], bld: [], enemy: [0, 0], met: p.met === true,
     alloc: vAlloc(p.alloc, { food: 4, wood: 4, gold: 1, stone: 1, build: 2 }),
     autoTrain: p.autoTrain === true, explored: new Uint8Array(MAP_W * MAP_H), ev: [],
     age: [int(age[0], 0, AGES.length - 1, 0), int(age[1], 0, AGES.length - 1, 0)], over: pick(p.over, ['won', 'lost'], null), alarm: -99,
@@ -80,21 +81,21 @@ export function validate(p) {
 }
 // Packar spelet för lagring: utan härledda rutnät och vägar.
 export function pack(g) {
-  return { v: 2, seed: g.seed, size: g.size, diff: g.diff, civ: g.civ, t: g.t, res: g.res, met: g.met, enemy: g.enemy, alloc: g.alloc, autoTrain: g.autoTrain,
+  return { v: 2, seed: g.seed, size: g.size, map: g.map, dens: g.dens, tech: g.tech, diff: g.diff, civ: g.civ, t: g.t, res: g.res, met: g.met, enemy: g.enemy, alloc: g.alloc, autoTrain: g.autoTrain,
     age: g.age, over: g.over, ai: { res: g.ai.res, alloc: g.ai.alloc, next: g.ai.next, wave: g.ai.wave },
     nodes: g.nodes.filter((n) => n.amt > 0).map((n) => [n.id, n.k, n.x, n.y, Math.round(n.amt * 100) / 100]),
-    bld: g.bld.map((b) => ({ id: b.id, t: b.t, x: b.x, y: b.y, own: b.own, prog: Math.round(b.prog * 1000) / 1000, hp: Math.round(b.hp * 10) / 10, q: b.q })),
+    bld: g.bld.map((b) => ({ id: b.id, t: b.t, x: b.x, y: b.y, own: b.own, prog: Math.round(b.prog * 1000) / 1000, hp: Math.round(b.hp * 10) / 10, q: b.q.map((x) => (x.t === 'tech' ? { t: 'tech', k: x.k, left: x.left } : { t: x.t, left: x.left })) })),
     units: g.units.map((u) => ({ id: u.id, t: u.t, own: u.own, x: Math.round(u.x * 100) / 100, y: Math.round(u.y * 100) / 100, hp: Math.round(u.hp * 10) / 10, task: u.task, tgt: u.tgt, job: u.job, man: u.man, raid: u.raid || false, carry: u.carry })),
     explored: Array.from(g.explored).join('') };
 }
 
 /* ---------- Inställningar ---------- */
-export const defaults = () => ({ grid: true, speed: 1, size: 'medium', diff: 1, civ: 'se', slot: 0, backup: { last: null, asked: null, remind: 'month' } });
+export const defaults = () => ({ grid: true, speed: 1, size: 'medium', map: 'land', dens: 'normal', diff: 1, civ: 'se', slot: 0, backup: { last: null, asked: null, remind: 'month' } });
 export function vSettings(s) {
   const d = defaults();
   if (!isObj(s)) return d;
   const b = isObj(s.backup) ? s.backup : {}, day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-  return { grid: s.grid !== false, speed: [0.5, 1, 2].includes(s.speed) ? s.speed : 1, size: pick(s.size, Object.keys(SIZES), 'medium'), diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, civ: pick(s.civ, CIV_IDS, 'se'), slot: [0, 1, 2].includes(s.slot) ? s.slot : 0, backup: { last: day(b.last), asked: day(b.asked), remind: pick(b.remind, ['week', 'month', 'off'], 'month') } };
+  return { grid: s.grid !== false, speed: [0.5, 1, 2].includes(s.speed) ? s.speed : 1, size: pick(s.size, Object.keys(SIZES), 'medium'), map: pick(s.map, Object.keys(MAPS), 'land'), dens: pick(s.dens, Object.keys(DENS), 'normal'), diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, civ: pick(s.civ, CIV_IDS, 'se'), slot: [0, 1, 2].includes(s.slot) ? s.slot : 0, backup: { last: day(b.last), asked: day(b.asked), remind: pick(b.remind, ['week', 'month', 'off'], 'month') } };
 }
 
 /* ---------- localStorage ---------- */
@@ -107,7 +108,7 @@ export function slotInfo(slot) {
   const p = getJSON(slotKey(slot));
   if (!isObj(p) || (p.v !== 1 && p.v !== 2)) return null;
   const civ = Array.isArray(p.civ) ? pick(p.civ[0], CIV_IDS, 'se') : 'se', age = Array.isArray(p.age) ? int(p.age[0], 0, AGES.length - 1, 0) : 0;
-  return { civ, size: pick(p.size, Object.keys(SIZES), 'medium'), diff: [0, 1, 2].includes(p.diff) ? p.diff : 1, t: num(p.t, 0, 1e7, 0), age, over: pick(p.over, ['won', 'lost'], null) };
+  return { civ, map: pick(p.map, Object.keys(MAPS), 'land'), size: pick(p.size, Object.keys(SIZES), 'medium'), diff: [0, 1, 2].includes(p.diff) ? p.diff : 1, t: num(p.t, 0, 1e7, 0), age, over: pick(p.over, ['won', 'lost'], null) };
 }
 export const rawSlots = () => SLOTS.map((k) => { try { return localStorage.getItem(k); } catch { return null; } });
 export function restoreSlots(raw) { SLOTS.forEach((k, i) => { try { if (raw[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, raw[i]); } catch { /* full */ } }); }

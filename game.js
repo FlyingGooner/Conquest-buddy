@@ -5,6 +5,17 @@
 // Eget spel: alla namn, siffror och regler är egna.
 
 export const SIZES = { small: [40, 52], medium: [48, 64], large: [64, 88] };
+// Karttyper (0.4). Ingen har båtar än, så hela kartan går alltid att gå över: vadställen grävs till varje landbit.
+export const MAPS = {
+  land:   { name: 'Fastland', desc: 'Ängar, skogar och några sjöar.', lake: 0.7, sand: 0.64, forest: 0.6, rich: 1 },
+  forest: { name: 'Skogsland', desc: 'Täta skogar och smala gläntor. Gott om trä.', lake: 0.8, sand: 0.76, forest: 0.5, rich: 1 },
+  lakes:  { name: 'Sjöland', desc: 'Många sjöar med vadställen emellan.', lake: 0.6, sand: 0.55, forest: 0.64, rich: 1 },
+  steppe: { name: 'Stäpp', desc: 'Öppen slätt med lite skog men mer guld och sten.', lake: 0.84, sand: 0.8, forest: 0.74, rich: 1.6 },
+};
+export const MAP_IDS = Object.keys(MAPS);
+// Hur tät kartan är (användaren: mer plats för basen): gläntan runt baserna, skog och vatten.
+export const DENS = { open: { name: 'Öppen', clear: 12, forest: 0.07, lake: 0.04 }, normal: { name: 'Normal', clear: 10, forest: 0.02, lake: 0.01 }, tight: { name: 'Tät', clear: 7, forest: -0.05, lake: -0.03 } };
+export const DENS_IDS = Object.keys(DENS);
 export let MAP_W = 48, MAP_H = 64;
 export const START = { p: [24, 55] };
 // Kartans storlek gäller hela modulen (render.js och store.js läser samma värden).
@@ -74,11 +85,33 @@ export const CIVS = {
 };
 export const CIV_IDS = Object.keys(CIVS);
 const civ = (g, own) => CIVS[(g.civ && g.civ[own]) || 'se'] || CIVS.se;
+// Teknikträd (0.4): uppgraderingar som forskas en gång i en byggnad. Samma slags effekter som länderna. Egna namn och siffror.
+export const TECH = {
+  plow:   { name: 'Järnplog', at: 'mill', age: 0, cost: { food: 75, wood: 100 }, time: 25, desc: 'Mat +15 %', gather: { food: 0.15 } },
+  saw:    { name: 'Bågsåg', at: 'lumber', age: 0, cost: { food: 75, wood: 75 }, time: 25, desc: 'Trä +15 %', gather: { wood: 0.15 } },
+  lamp:   { name: 'Gruvlampor', at: 'mine', age: 0, cost: { food: 100, wood: 75 }, time: 25, desc: 'Guld och sten +15 %', gather: { gold: 0.15, stone: 0.15 } },
+  cart:   { name: 'Handkärror', at: 'hall', age: 1, cost: { food: 150, wood: 150 }, time: 30, desc: 'Bybor bär 15 i stället för 10', carry: 5 },
+  mortar: { name: 'Murbruk', at: 'hall', age: 1, cost: { wood: 100, stone: 150 }, time: 30, desc: 'Murar, portar och torn +25 % liv', hp: { wall: 1.25, gate: 1.25, tower: 1.25 } },
+  steel:  { name: 'Härdat stål', at: 'barracks', age: 1, cost: { food: 120, gold: 80 }, time: 30, desc: 'Spjutmän och bågskyttar +1 skada', atkAdd: { spear: 1, bow: 1 } },
+  mail:   { name: 'Ringbrynja', at: 'barracks', age: 2, cost: { food: 150, gold: 120 }, time: 40, desc: 'Spjutmän och bågskyttar +20 % liv', hp: { spear: 1.2, bow: 1.2 } },
+  shoe:   { name: 'Hästskor', at: 'stable', age: 1, cost: { food: 150, gold: 50 }, time: 30, desc: 'Ryttare och spejare +10 % fart', spd: { rider: 1.1, scout: 1.1 } },
+  armor:  { name: 'Hästrustning', at: 'stable', age: 2, cost: { food: 200, gold: 150 }, time: 40, desc: 'Ryttare +20 % liv', hp: { rider: 1.2 } },
+  powder: { name: 'Finare krut', at: 'foundry', age: 2, cost: { wood: 200, gold: 200 }, time: 45, desc: 'Kanoner +1 räckvidd och +15 % skada', rng: { cannon: 1 }, atk: { cannon: 1.15 } },
+};
+export const TECH_IDS = Object.keys(TECH);
+export const hasTech = (g, k, own = 0) => !!(g.tech && g.tech[own] && g.tech[own].includes(k));
+// Landets fördel gånger forskade uppgraderingar (gånger multipliceras, tillägg adderas).
+function mods(g, own, field, t, mul) {
+  let v = mul ? civ(g, own)[field]?.[t] || 1 : civ(g, own)[field]?.[t] || 0;
+  for (const k of (g.tech && g.tech[own]) || []) { const x = TECH[k]?.[field]?.[t]; if (x != null) v = mul ? v * x : v + x; }
+  return v;
+}
+export const carryOf = (g, own) => CARRY + ((g.tech && g.tech[own]) || []).reduce((s, k) => s + (TECH[k]?.carry || 0), 0);
 const scale = (cost, m) => (m && m !== 1 ? Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.round(v * m)])) : cost);
 export const unitCost = (g, t, own = 0) => scale(UT[t].cost, civ(g, own).cost?.[t]);
 export const bldCost = (g, t, own = 0) => scale(BT[t].cost, civ(g, own).cost?.[t]);
-export const unitRng = (g, u) => UT[u.t].rng + (civ(g, u.own).rng?.[u.t] || 0);
-const unitSpd = (g, u) => UT[u.t].spd * (civ(g, u.own).spd?.[u.t] || 1);
+export const unitRng = (g, u) => UT[u.t].rng + mods(g, u.own, 'rng', u.t, false);
+const unitSpd = (g, u) => UT[u.t].spd * mods(g, u.own, 'spd', u.t, true);
 const sightOf = (g, own, base) => base + (civ(g, own).sight || 0);
 
 /* ---------- Slump med frö (mulberry32) ---------- */
@@ -101,26 +134,20 @@ function noise(r, cell) {
   };
 }
 // Terräng och resurser från fröet och den storlek som gäller (setSize). Samma frö och storlek ger alltid samma karta.
-export function genMap(seed) {
-  const r = rng(seed), ter = new Uint8Array(MAP_W * MAP_H), wood = new Uint8Array(MAP_W * MAP_H);
+export function genMap(seed, type = 'land', dens = 'normal') {
+  const M = MAPS[type] || MAPS.land, Dn = DENS[dens] || DENS.normal, r = rng(seed), ter = new Uint8Array(MAP_W * MAP_H), wood = new Uint8Array(MAP_W * MAP_H);
   const lake = noise(r, 9), forest = noise(r, 6), detail = noise(r, 3);
   const enemy = [8 + Math.floor(r() * (MAP_W - 16)), 7 + Math.floor(r() * 4)];
   const near = (x, y, p, d) => Math.hypot(x - p[0], y - p[1]) < d;
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const i = idx(x, y), l = lake(x, y) * 0.8 + detail(x, y) * 0.2;
-    const clear = near(x, y, START.p, 8) || near(x, y, enemy, 8);
-    if (!clear && l > 0.7) ter[i] = WATER;
-    else if (!clear && l > 0.64) ter[i] = SAND;
-    if (ter[i] !== WATER && !clear && forest(x, y) * 0.75 + detail(x, y) * 0.25 > 0.6) wood[i] = 1;
+    const clear = near(x, y, START.p, Dn.clear) || near(x, y, enemy, Dn.clear);
+    if (!clear && l > M.lake + Dn.lake) ter[i] = WATER;
+    else if (!clear && l > M.sand + Dn.lake) ter[i] = SAND;
+    if (ter[i] !== WATER && !clear && forest(x, y) * 0.75 + detail(x, y) * 0.25 > M.forest + Dn.forest) wood[i] = 1;
     if (x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1) { if (ter[i] !== WATER) wood[i] = 1; }
   }
-  if (!reach(ter, START.p, enemy)) {   // vadställe: en sandväg rakt fram
-    let [x, y] = START.p;
-    while (x !== enemy[0] || y !== enemy[1]) {
-      if (ter[idx(x, y)] === WATER) ter[idx(x, y)] = SAND;
-      if (Math.abs(enemy[0] - x) > Math.abs(enemy[1] - y)) x += Math.sign(enemy[0] - x); else y += Math.sign(enemy[1] - y);
-    }
-  }
+  connect(ter, START.p, enemy);
   const nodes = [], used = new Uint8Array(MAP_W * MAP_H);
   let nid = 1;
   const free = (x, y) => inMap(x, y) && ter[idx(x, y)] !== WATER && !used[idx(x, y)] && !wood[idx(x, y)];
@@ -148,12 +175,31 @@ export function genMap(seed) {
     c = ring(p, 7, 9, up - 0.3);
     for (let y = c[1] - 2; y <= c[1] + 2; y++) for (let x = c[0] - 3; x <= c[0] + 3; x++) if (inMap(x, y) && ter[idx(x, y)] !== WATER && !used[idx(x, y)] && Math.hypot(x - c[0], (y - c[1]) * 1.4) < 3.2 && Math.hypot(x - p[0], y - p[1]) > 5) wood[idx(x, y)] = 1;
   }
-  const extra = Math.round(4 * (MAP_W * MAP_H) / (48 * 64));   // större karta: fler rika platser
+  const extra = Math.round(4 * M.rich * (MAP_W * MAP_H) / (48 * 64));   // större karta: fler rika platser
   for (let i = 0; i < extra; i++) { const x = 4 + Math.floor(r() * (MAP_W - 8)), y = 16 + Math.floor(r() * (MAP_H - 32)); cluster(i % 2 ? 'stone' : 'gold', x, y, 6); }
   for (let i = 0; i < extra; i++) { const x = 4 + Math.floor(r() * (MAP_W - 8)), y = 14 + Math.floor(r() * (MAP_H - 28)); cluster('food', x, y, 5); }
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (wood[idx(x, y)] && !used[idx(x, y)] && ter[idx(x, y)] !== WATER) { used[idx(x, y)] = 1; nodes.push({ id: nid++, k: 'wood', x, y, amt: NODE_AMT.wood }); }
   return { ter, nodes, enemy };
 }
+// Vadställen: först en sandväg mellan baserna, sedan från varje landbit som inte nås rakt mot den närmaste som nås.
+function connect(ter, a, b) {
+  const dig = (from, to, stop) => { let [x, y] = from; for (let n = 0; n < MAP_W + MAP_H && !(x === to[0] && y === to[1]); n++) { if (stop && stop[idx(x, y)]) return; if (ter[idx(x, y)] === WATER) ter[idx(x, y)] = SAND; if (Math.abs(to[0] - x) > Math.abs(to[1] - y)) x += Math.sign(to[0] - x); else y += Math.sign(to[1] - y); } };
+  if (!reach(ter, a, b)) dig(a, b);
+  for (let tries = 0; tries < 60; tries++) {
+    const seen = flood(ter, a);
+    let lost = -1; for (let i = 0; i < ter.length && lost < 0; i++) if (ter[i] !== WATER && !seen[i]) lost = i;
+    if (lost < 0) return;
+    const lx = lost % MAP_W, ly = (lost / MAP_W) | 0;
+    let best = null, bd = Infinity; for (let i = 0; i < ter.length; i++) if (seen[i]) { const d = Math.abs(i % MAP_W - lx) + Math.abs(((i / MAP_W) | 0) - ly); if (d < bd) { bd = d; best = [i % MAP_W, (i / MAP_W) | 0]; } }
+    dig([lx, ly], best, seen); if (best) ter[idx(best[0], best[1])] = ter[idx(best[0], best[1])] === WATER ? SAND : ter[idx(best[0], best[1])];
+  }
+}
+function flood(ter, a) {
+  const seen = new Uint8Array(MAP_W * MAP_H), q = [a]; seen[idx(a[0], a[1])] = 1;
+  while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (inMap(nx, ny) && !seen[idx(nx, ny)] && ter[idx(nx, ny)] !== WATER) { seen[idx(nx, ny)] = 1; q.push([nx, ny]); } } }
+  return seen;
+}
+export const walkable = (g) => { const s = flood(g.ter, START.p); for (let i = 0; i < g.ter.length; i++) if (g.ter[i] !== WATER && !s[i]) return false; return true; };
 function reach(ter, a, b) {
   const seen = new Uint8Array(MAP_W * MAP_H), q = [a];
   seen[idx(a[0], a[1])] = 1;
@@ -171,11 +217,11 @@ function reach(ter, a, b) {
 /* ---------- Nytt spel ---------- */
 // opt: {size: 'small'|'medium'|'large', diff: 0|1|2}
 export function newGame(seed = (Date.now() % 2147483647) | 0, opt = {}) {
-  const size = Object.hasOwn(SIZES, opt.size) ? opt.size : 'medium', diff = [0, 1, 2].includes(opt.diff) ? opt.diff : 1;
+  const size = Object.hasOwn(SIZES, opt.size) ? opt.size : 'medium', diff = [0, 1, 2].includes(opt.diff) ? opt.diff : 1, map = Object.hasOwn(MAPS, opt.map) ? opt.map : 'land', dens = Object.hasOwn(DENS, opt.dens) ? opt.dens : 'normal';
   const mine = Object.hasOwn(CIVS, opt.civ) ? opt.civ : 'se', others = CIV_IDS.filter((c) => c !== mine), foe = others[Math.abs(seed) % others.length];
   setSize(size);
-  const m = genMap(seed), D = DIFF[diff];
-  const g = { v: 2, seed, size, diff, civ: [mine, foe], t: 0, nid: 1, res: { food: 200, wood: 200, gold: 100, stone: 150 },
+  const m = genMap(seed, map, dens), D = DIFF[diff];
+  const g = { v: 2, seed, size, map, dens, diff, civ: [mine, foe], tech: [[], []], t: 0, nid: 1, res: { food: 200, wood: 200, gold: 100, stone: 150 },
     nodes: m.nodes, units: [], bld: [], enemy: m.enemy, met: false, alloc: { food: 4, wood: 4, gold: 1, stone: 1, build: 2 },
     autoTrain: false, explored: new Uint8Array(MAP_W * MAP_H), ev: [], age: [0, 0], over: null, alarm: -99,
     ai: { res: { food: 200, wood: 200, gold: 100, stone: 150 }, alloc: { food: 5, wood: 4, gold: 2, stone: 1, build: 2 }, next: D.first, wave: D.wave } };
@@ -196,7 +242,7 @@ export function newGame(seed = (Date.now() % 2147483647) | 0, opt = {}) {
 export function attach(g, ter) {
   setSize(g.size);
   const def = (k, v) => Object.defineProperty(g, k, { value: v, enumerable: false, writable: true, configurable: true });
-  def('ter', ter || genMap(g.seed).ter);
+  def('ter', ter || genMap(g.seed, g.map, g.dens).ter);
   def('blk', new Int32Array(MAP_W * MAP_H)); def('gate', new Uint8Array(MAP_W * MAP_H)); def('vis', new Uint8Array(MAP_W * MAP_H));
   def('acc', 0); def('fx', []);
   rebuildBlock(g);
@@ -213,8 +259,8 @@ export function rebuildBlock(g) {
 }
 export const passable = (g, x, y, own = 0) => inMap(x, y) && g.ter[idx(x, y)] !== WATER && (g.blk[idx(x, y)] === 0 || g.gate[idx(x, y)] === own + 1);
 
-export const uMax = (g, u) => Math.round(UT[u.t].hp * (MILITARY.includes(u.t) ? 1 + 0.1 * g.age[u.own] : 1) * (civ(g, u.own).hp?.[u.t] || 1));
-export const bMax = (g, b) => Math.round(BT[b.t].hp * (1 + 0.15 * g.age[b.own]) * (civ(g, b.own).hp?.[b.t] || 1));
+export const uMax = (g, u) => Math.round(UT[u.t].hp * (MILITARY.includes(u.t) ? 1 + 0.1 * g.age[u.own] : 1) * mods(g, u.own, 'hp', u.t, true));
+export const bMax = (g, b) => Math.round(BT[b.t].hp * (1 + 0.15 * g.age[b.own]) * mods(g, b.own, 'hp', b.t, true));
 export function addUnit(g, t, x, y, own) {
   const u = { id: g.nid++, t, own, x, y, hp: 0, cd: 0, task: 'idle', path: [], carry: null, tgt: 0, job: null, man: false };
   u.hp = uMax(g, u);
@@ -235,7 +281,7 @@ export const unitById = (g, id) => g.units.find((u) => u.id === id) || null;
 
 /* ---------- Ekonomi ---------- */
 export const resOf = (g, own = 0) => (own ? g.ai.res : g.res);
-const queued = (b) => b.q.filter((x) => x.t !== 'age').length;
+const queued = (b) => b.q.filter((x) => x.t !== 'age' && x.t !== 'tech').length;
 export const popUsed = (g, own = 0) => g.units.filter((u) => u.own === own).length + g.bld.filter((b) => b.own === own).reduce((s, b) => s + queued(b), 0);
 export const popCap = (g, own = 0) => Math.min(POP_MAX, g.bld.filter((b) => b.own === own && b.prog >= 1).reduce((s, b) => s + BT[b.t].pop, 0));
 export const afford = (g, cost, own = 0) => Object.entries(cost).every(([k, v]) => resOf(g, own)[k] >= v);
@@ -313,10 +359,27 @@ export function train(g, bid, t = 'vil', n = 1, own = 0) {
   }
   return made;
 }
+// Forska en uppgradering i byggnaden (en gång per folk; står i byggnadens kö).
+export const techState = (g, k, own = 0) => hasTech(g, k, own) ? 'done' : g.bld.some((b) => b.own === own && b.q.some((x) => x.t === 'tech' && x.k === k)) ? 'busy' : g.age[own] < TECH[k].age ? 'locked' : 'open';
+export function research(g, bid, k, own = 0) {
+  const b = bldById(g, bid), T = TECH[k];
+  if (!T || !b || b.own !== own || b.t !== T.at || b.prog < 1 || techState(g, k, own) !== 'open' || b.q.length >= 10 || !afford(g, T.cost, own)) return false;
+  pay(g, T.cost, own); b.q.push({ t: 'tech', k, left: T.time });
+  return true;
+}
+function doneTech(g, own, k) {
+  if (!g.tech) g.tech = [[], []];
+  if (hasTech(g, k, own)) return;
+  const before = new Map(g.units.filter((u) => u.own === own).map((u) => [u, uMax(g, u)])), bb = new Map(g.bld.filter((b) => b.own === own).map((b) => [b, bMax(g, b)]));
+  g.tech[own].push(k);
+  for (const [u, m] of before) u.hp = Math.min(uMax(g, u), u.hp + (uMax(g, u) - m));   // mer liv på en gång, som vid ny ålder
+  for (const [b, m] of bb) if (b.prog >= 1) b.hp = Math.min(bMax(g, b), b.hp + (bMax(g, b) - m));
+  g.ev.push({ k: 'tech', own, tech: k });
+}
 export function untrain(g, bid) {
   const b = bldById(g, bid);
   if (!b || !b.q.length || b.own !== 0) return false;
-  const x = b.q.pop(); pay(g, x.t === 'age' ? AGES[g.age[0] + 1].cost : unitCost(g, x.t), 0, -1);
+  const x = b.q.pop(); pay(g, x.t === 'age' ? AGES[g.age[0] + 1].cost : x.t === 'tech' ? TECH[x.k].cost : unitCost(g, x.t), 0, -1);
   return true;
 }
 // Nästa tidsålder: forskas i stadskärnan (i samma kö som byborna).
@@ -454,6 +517,7 @@ function trainStep(g, b) {
   if (x.left > 0) return;
   b.q.shift();
   if (x.t === 'age') { reachAge(g, b.own); return; }
+  if (x.t === 'tech') { doneTech(g, b.own, x.k); return; }
   const s = BT[b.t].size, f = nearestFree(g, b.x + s / 2, b.y + s + 0.2, b.own) || [b.x, b.y + s];
   addUnit(g, x.t, f[0] + 0.5, f[1] + 0.5, b.own);
   if (b.own === 0 && b.t === 'hall' && g.autoTrain && !b.q.length) train(g, b.id);
@@ -524,8 +588,7 @@ function nextTarget(g, u) {
 }
 function damage(g, a, o) {
   const T = a.q ? BT[a.t] : UT[a.t];
-  const C = civ(g, a.own);
-  let d = (T.atk + (a.q || MILITARY.includes(a.t) ? g.age[a.own] : 0) + (a.q ? 0 : C.atkAdd?.[a.t] || 0)) * (a.q ? 1 : C.atk?.[a.t] || 1);
+  let d = (T.atk + (a.q || MILITARY.includes(a.t) ? g.age[a.own] : 0) + (a.q ? 0 : mods(g, a.own, 'atkAdd', a.t, false))) * (a.q ? 1 : mods(g, a.own, 'atk', a.t, true));
   if (o.q) d *= a.q ? 0.3 : T.bld; else if (T.vs && T.vs[o.t]) d *= T.vs[o.t];
   o.hp -= d;
   // byborna fortsätter arbeta när de blir anfallna; soldater och torn försvarar
@@ -604,7 +667,7 @@ function gatherStep(g, u, sp) {
     if (!n) { if (u.carry) { u.task = 'drop'; u.path = []; } else idle(u); return; }
     u.tgt = n.id; u.path = [];
   }
-  if (u.carry && u.carry.n >= CARRY) { u.task = 'drop'; u.path = []; return; }
+  if (u.carry && u.carry.n >= carryOf(g, u.own)) { u.task = 'drop'; u.path = []; return; }
   if (!near(u, n.x, n.y, 1, 1)) {
     if (!u.path.length) {
       u.path = findPath(g, u.x, u.y, { x: n.x, y: n.y, w: 1, h: 1 }, 6000, u.own) || [];
@@ -614,8 +677,8 @@ function gatherStep(g, u, sp) {
   }
   u.stuck = 0; u.act = true; face(u, n.x + 0.5, n.y + 0.5);
   if (!u.carry) u.carry = { k: n.k, n: 0 };
-  const rate = RATE[n.k] * (1 + 0.1 * g.age[u.own] + (civ(g, u.own).gather?.[n.k] || 0)) * (u.own ? DIFF[g.diff].gather : 1);
-  const a = Math.min(rate * STEP, n.amt, CARRY - u.carry.n);
+  const rate = RATE[n.k] * (1 + 0.1 * g.age[u.own] + mods(g, u.own, 'gather', n.k, false)) * (u.own ? DIFF[g.diff].gather : 1);
+  const a = Math.min(rate * STEP, n.amt, carryOf(g, u.own) - u.carry.n);
   u.carry.n = Math.round((u.carry.n + a) * 100) / 100; n.amt = Math.round((n.amt - a) * 100) / 100;
   if (n.amt <= 0) { n.amt = 0; g.blk[idx(n.x, n.y)] = 0; }
 }
@@ -790,6 +853,7 @@ function aiThink(g) {
     }
   }
   if (age < D.maxAge && vils.length >= 8 + age * 2 && !h.q.some((x) => x.t === 'age')) ageUp(g, 1);
+  if (g.diff > 0 && g.t > 200) for (const b of mine) if (b.prog >= 1 && !b.q.length) { const k = TECH_IDS.find((k) => TECH[k].at === b.t && techState(g, k, 1) === 'open'); if (k && research(g, b.id, k, 1)) break; }
   // Soldater: spara till nästa ålder när den är nära, annars träna.
   const saving = age < D.maxAge && vils.length >= 8 + age * 2 && g.t < ai.next - 90;
   if (!saving || ai.res.food > 900) {

@@ -3,6 +3,18 @@
 I18N.setKey('cb.lang');
 I18N.add({
   // Toppraden och panelen
+  // 0.4.0: teknikträd, karttyper, utrymme
+  'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', 'Murbruk': 'Mortar', 'Härdat stål': 'Tempered steel',
+  'Ringbrynja': 'Chain mail', 'Hästskor': 'Horseshoes', 'Hästrustning': 'Horse armour', 'Finare krut': 'Finer powder', 'Forskas…': 'Researching…',
+  'Bybor bär 15 i stället för 10': 'Villagers carry 15 instead of 10', 'Murar, portar och torn +25 % liv': 'Walls, gates and towers +25 % health',
+  'Spjutmän och bågskyttar +1 skada': 'Spearmen and archers +1 damage', 'Spjutmän och bågskyttar +20 % liv': 'Spearmen and archers +20 % health',
+  'Ryttare och spejare +10 % fart': 'Riders and scouts +10 % speed', 'Ryttare +20 % liv': 'Riders +20 % health', 'Kanoner +1 räckvidd och +15 % skada': 'Cannons +1 range and +15 % damage',
+  'Guld och sten +15 %': 'Gold and stone +15 %',
+  'Fastland': 'Mainland', 'Skogsland': 'Woodland', 'Sjöland': 'Lakeland', 'Stäpp': 'Steppe', 'Utrymme': 'Space', 'Öppen': 'Open', 'Tät': 'Tight',
+  'Ängar, skogar och några sjöar.': 'Meadows, forests and a few lakes.', 'Täta skogar och smala gläntor. Gott om trä.': 'Dense forests and narrow clearings. Plenty of wood.',
+  'Många sjöar med vadställen emellan.': 'Many lakes with fords between them.', 'Öppen slätt med lite skog men mer guld och sten.': 'Open plains with little forest but more gold and stone.',
+  'Stora gläntor runt baserna och glesare skog: gott om plats att bygga.': 'Large clearings around the bases and sparser forest: plenty of room to build.',
+  'Lagom plats runt basen.': 'A moderate amount of room around the base.', 'Små gläntor och täta skogar: trångt men lätt att försvara.': 'Small clearings and dense forests: cramped but easy to defend.',
   // 0.3.0: tidsåldrar, länder, strid, försvar, sparplatser
   'Bygd': 'Village', 'Fäste': 'Stronghold', 'Rike': 'Kingdom',
   'Spjutman': 'Spearman', 'Bågskytt': 'Archer', 'Ryttare': 'Rider', 'Kanon': 'Cannon', 'Bybo': 'Villager', 'Spejare': 'Scout',
@@ -86,6 +98,8 @@ I18N.add({
   '(den här)': '(this one)', 'Öppna': 'Open', 'Ladda ner (HTML)': 'Download (HTML)',
 }, [
   [/^Placera: (.+)$/, 'Place: $1'],
+  [/^Forskar: (.+?)(?: \((\d+) s\))?$/, (m) => 'Researching: ' + ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder' }[m[1]] || m[1]) + (m[2] ? ` (${m[2]} s)` : '')],
+  [/^(.+) är klar: (.+)$/, (m) => ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder' }[m[1]] || m[1]) + ' is finished: ' + m[2]],
   [/^(.+) är klar$/, '$1 is finished'],
   [/^(.+) placerad – byggarna går dit$/, '$1 placed – the builders are on their way'],
   [/^Du har upptäckt ett främmande folk i (.+)!$/, (m) => 'You have discovered a foreign people to the ' + ({ öster: 'east', nordost: 'northeast', norr: 'north', nordväst: 'northwest', väster: 'west', sydväst: 'southwest', söder: 'south', sydost: 'southeast' }[m[1]] || m[1]) + '!'],
@@ -115,7 +129,7 @@ I18N.add({
   [/^Nytt spel – plats (\d)$/, 'New game – slot $1'],
   [/^Plats (\d)( · spelas nu)?$/, (m) => 'Slot ' + m[1] + (m[2] ? ' · playing now' : '')],
   [/^Plats (\d): (.+)$/, 'Slot $1: $2'],
-  [/^(\S+) (.+) · (Läger|Bygd|Fäste|Rike) · (Liten|Mellan|Stor) karta · (Lätt|Normal|Svår) · (\d+) min(.*)$/, (m) => `${m[1]} ${m[2]} · ${{ Läger: 'Camp', Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[3]]} · ${{ Liten: 'small', Mellan: 'medium', Stor: 'large' }[m[4]]} map · ${{ Lätt: 'Easy', Normal: 'Normal', Svår: 'Hard' }[m[5]]} · ${m[6]} min` + m[7].replace('vunnet', 'won').replace('förlorat', 'lost')],
+  [/^(\S+) (.+) · (Läger|Bygd|Fäste|Rike) · (Liten|Mellan|Stor) karta · (?:(Fastland|Skogsland|Sjöland|Stäpp) · )?(Lätt|Normal|Svår) · (\d+) min(.*)$/, (m) => `${m[1]} ${m[2]} · ${{ Läger: 'Camp', Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[3]]} · ${{ Liten: 'small', Mellan: 'medium', Stor: 'large' }[m[4]]} map · ` + (m[5] ? { Fastland: 'Mainland', Skogsland: 'Woodland', Sjöland: 'Lakeland', Stäpp: 'Steppe' }[m[5]] + ' · ' : '') + `${{ Lätt: 'Easy', Normal: 'Normal', Svår: 'Hard' }[m[6]]} · ${m[7]} min` + m[8].replace('vunnet', 'won').replace('förlorat', 'lost')],
   [/^Du har erövrat (.+)s stadskärna efter (\d+) min\.$/, 'You have conquered the town centre of $1 after $2 min.'],
   [/^(.+) har tagit din stadskärna efter (\d+) min\.$/, '$1 has taken your town centre after $2 min.'],
   [/^Svårighet: (\S+)\. Din tidsålder: (\S+)\.$/, (m) => `Difficulty: ${{ Lätt: 'Easy', Normal: 'Normal', Svår: 'Hard' }[m[1]]}. Your age: ${{ Läger: 'Camp', Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[2]]}.`],
