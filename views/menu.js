@@ -44,18 +44,32 @@ function slotsCard() {
 }
 // Fördela folk: vikter per sort (0–10) och antal byggare. Visar hur många det blir och hur många som gör det nu.
 function alloc() {
-  const g = S.g, want = targets(g), have = counts(g);
-  const row = (k) => el('div', { class: 'alloc-row' },
-    el('span', { class: 'alloc-name' }, (ICON[k] || '🔨') + ' ', el('span', { text: KIND_NAME[k] })),
-    btn('−', 'weight', { class: 'step', 'data-k': k, 'data-d': -1, 'aria-label': 'Färre' }),
-    el('span', { class: 'alloc-bar', 'aria-hidden': 'true' }, el('i', { 'data-w': g.alloc[k] })),
-    btn('+', 'weight', { class: 'step', 'data-k': k, 'data-d': 1, 'aria-label': 'Fler' }),
-    el('span', { class: 'alloc-n', 'data-no-tr': '', text: `${have[k]} → ${want[k]}` }));
+  // Användaren 2026-12-23: "summorna stämmer inte". Staplarna visar nu andelen av dem som samlar (alla fyra = 100 %),
+  // byggarna tas först och visas för sig, och överst står hur alla bybor fördelas just nu.
+  const g = S.g, want = targets(g), have = counts(g), sum = KINDS.reduce((s, k) => s + g.alloc[k], 0) || 1;
+  const vils = g.units.filter((u) => u.own === 0 && u.t === 'vil'), man = vils.filter((u) => u.man).length;
+  const gath = KINDS.reduce((s, k) => s + have[k], 0);
+  const sumText = [`${vils.length} bybor: ${have.build} bygger`, `${gath} samlar`, have.idle ? `${have.idle} lediga` : '', man ? `${man} styrs av dig` : ''].filter(Boolean).join(', ');
+  const row = (k) => { const pct = Math.round(g.alloc[k] / sum * 100); return el('div', { class: 'alloc-row' },
+    el('span', { class: 'alloc-name' }, ICON[k] + ' ', el('span', { text: KIND_NAME[k] })),
+    btn('−', 'weight', { class: 'step', 'data-k': k, 'data-d': -1, 'aria-label': 'Mindre' }),
+    el('span', { class: 'alloc-bar', 'aria-hidden': 'true' }, el('i', { 'data-w': Math.round(pct / 5) }), el('b', { 'data-no-tr': '', text: pct + ' %' })),
+    btn('+', 'weight', { class: 'step', 'data-k': k, 'data-d': 1, 'aria-label': 'Mer' }),
+    el('span', { class: 'alloc-n', 'data-no-tr': '', text: `${have[k]} → ${want[k]}` })); };
   return [el('h2', { class: 'sheet-title', text: 'Fördela folk' }),
-    el('p', { class: 'muted small', text: 'Staplarna styr hur byborna delas upp. Spelet flyttar en i taget, till närmaste resurs. Nya bybor går dit det fattas mest.' }),
+    el('p', { class: 'alloc-sum', text: sumText + '.' }),
+    el('h3', { text: 'Byggare' }),
+    el('div', { class: 'alloc-row' },
+      el('span', { class: 'alloc-name' }, '🔨 ', el('span', { text: 'Bygga' })),
+      btn('−', 'weight', { class: 'step', 'data-k': 'build', 'data-d': -1, 'aria-label': 'Färre' }),
+      el('span', { class: 'alloc-max', 'data-no-tr': '', text: 'högst ' + g.alloc.build }),
+      btn('+', 'weight', { class: 'step', 'data-k': 'build', 'data-d': 1, 'aria-label': 'Fler' }),
+      el('span', { class: 'alloc-n', 'data-no-tr': '', text: `${have.build} → ${want.build}` })),
+    el('p', { class: 'muted small', text: 'Så många bygger när något väntar på att byggas. De tas först; resten samlar.' }),
+    el('h3', { text: 'Samla' }),
+    el('div', { class: 'alloc-head muted small' }, el('span', { text: 'Andel av dem som samlar' }), el('span', { text: 'Nu → mål' })),
     ...KINDS.map(row),
-    row('build'),
-    el('p', { class: 'muted small', text: 'Bygga = högst så många byggare när något väntar på att byggas.' }),
+    el('p', { class: 'muted small', text: 'Spelet flyttar en bybo i taget till närmaste resurs. Med få bybor avrundas målen, så en liten andel kan bli 0.' }),
     el('div', { class: 'chips' }, el('span', { class: 'muted', text: 'Snabbval' }),
       btn('Jämnt', 'preset', { class: 'chip', 'data-v': 'even' }), btn('Mat först', 'preset', { class: 'chip', 'data-v': 'food' }), btn('Bygga ut', 'preset', { class: 'chip', 'data-v': 'grow' })),
     el('p', { class: 'muted small', text: `Tidsålder: ${AGES[S.g.age[0]].name}` }),

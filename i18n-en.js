@@ -3,6 +3,9 @@
 I18N.setKey('cb.lang');
 I18N.add({
   // Toppraden och panelen
+  'högst': 'at most', 'Byggare': 'Builders', 'Samla': 'Gather', 'Andel av dem som samlar': 'Share of those gathering', 'Nu → mål': 'Now → goal', 'Mindre': 'Less', 'Mer': 'More',
+  'Så många bygger när något väntar på att byggas. De tas först; resten samlar.': 'This many build when something is waiting to be built. They are taken first; the rest gather.',
+  'Spelet flyttar en bybo i taget till närmaste resurs. Med få bybor avrundas målen, så en liten andel kan bli 0.': 'The game moves one villager at a time to the nearest resource. With few villagers the goals are rounded, so a small share can become 0.',
   // 0.4.0: teknikträd, karttyper, utrymme
   'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', 'Murbruk': 'Mortar', 'Härdat stål': 'Tempered steel',
   'Ringbrynja': 'Chain mail', 'Hästskor': 'Horseshoes', 'Hästrustning': 'Horse armour', 'Finare krut': 'Finer powder', 'Forskas…': 'Researching…',
@@ -100,6 +103,8 @@ I18N.add({
   [/^Placera: (.+)$/, 'Place: $1'],
   [/^Forskar: (.+?)(?: \((\d+) s\))?$/, (m) => 'Researching: ' + ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder' }[m[1]] || m[1]) + (m[2] ? ` (${m[2]} s)` : '')],
   [/^(.+) är klar: (.+)$/, (m) => ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder' }[m[1]] || m[1]) + ' is finished: ' + m[2]],
+  [/^(\d+) bybor: (\d+) bygger, (\d+) samlar(?:, (\d+) lediga)?(?:, (\d+) styrs av dig)?\.$/, (m) => `${m[1]} villagers: ${m[2]} building, ${m[3]} gathering` + (m[4] ? `, ${m[4]} idle` : '') + (m[5] ? `, ${m[5]} steered by you` : '') + '.'],
+  [/^högst (\d+)$/, 'at most $1'],
   [/^(.+) är klar$/, '$1 is finished'],
   [/^(.+) placerad – byggarna går dit$/, '$1 placed – the builders are on their way'],
   [/^Du har upptäckt ett främmande folk i (.+)!$/, (m) => 'You have discovered a foreign people to the ' + ({ öster: 'east', nordost: 'northeast', norr: 'north', nordväst: 'northwest', väster: 'west', sydväst: 'southwest', söder: 'south', sydost: 'southeast' }[m[1]] || m[1]) + '!'],
