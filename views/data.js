@@ -1,6 +1,7 @@
 // views/data.js – kortet Data (STANDARD 5, undantag U5): krypterad backup-fil, Din kod, påminnelse, import med Ångra,
 // Radera all data. Samma mönster som Power buddy/views/data.js. app.js ger sina hjälpare via initData() (aldrig cirkulära importer).
-import { exportText, importText, MAX_CHARS, saveGame, saveSettings, ownKeys, defaults } from '../store.js';
+import { exportText, importText, MAX_CHARS, saveGame, saveSettings, ownKeys, defaults, rawSlots, restoreSlots, loadGame } from '../store.js';
+import { setSize } from '../game.js';
 import { S, el, btn, today, addDays, snackbar } from '../ui.js';
 
 const PWD_KEY = 'cb.pwd', SLUG = 'conquest-buddy';
@@ -38,9 +39,9 @@ function copyCode() {
   navigator.clipboard.writeText(p).then(() => snackbar('Koden är kopierad'), () => snackbar('Kunde inte kopiera – tryck Visa och skriv av koden', null, null, 4000));
 }
 function keep(pwd) {   // en fil som öppnats med en annan kod: den koden används sedan
-  if (!pwd || pwd === savedPassword()) return;
-  try { localStorage.setItem(PWD_KEY, pwd); } catch { return; }
-  snackbar('Koden från filen används nu för nya backuper.', null, null, 4000);
+  if (!pwd || pwd === savedPassword()) return false;
+  try { localStorage.setItem(PWD_KEY, pwd); } catch { return false; }
+  return true;
 }
 
 /* ---------- Spara ---------- */
@@ -94,8 +95,11 @@ function startImport(text, pwd = null) {
   pendingPwd = null;
   if (r.error) { importError(r.error); return; }
   pending = r.data; pendingPwd = pwd;
-  const g = r.data.game;
-  $('imp-sum').textContent = (g ? `Spelet: ${g.units.filter((u) => u.own === 0).length} enheter och ${g.bld.filter((b) => b.own === 0).length} byggnader.` : 'Inget spel i filen, bara inställningar.') + (r.exported ? ` Sparad ${r.exported}.` : '');
+  const n = r.data.games.filter(Boolean).length;
+  if (S.g) setSize(S.g.size);
+  $('imp-sum').textContent = (n ? `${n} sparade spel i filen.` : 'Inget spel i filen, bara inställningar.') + (r.exported ? ` Sparad ${r.exported}.` : '')
+    + (r.data.multi ? ' Alla tre platserna på den här enheten ersätts av filens.' : ' Plats 1 ersätts; plats 2 och 3 behålls.')
+    + (r.data.bad ? ` ${r.data.bad} plats(er) i filen gick inte att läsa och blir tomma.` : '');
   $('import-dialog').showModal();
 }
 
@@ -145,11 +149,18 @@ export function initData(ctx) {
   $('imp-ok').addEventListener('click', () => {
     const next = pending; pending = null;
     if (!next) return;
-    const before = { g: S.g, set: S.set };
-    if (!saveGame(next.game) || !saveSettings(next.settings)) { snackbar('Kunde inte spara – lagringen är full. Inget ändrades.'); saveGame(before.g); saveSettings(before.set); return; }
-    S.g = next.game; S.set = next.settings; onImported();
-    keep(pendingPwd); pendingPwd = null;
-    snackbar('Backupen är inläst', 'Ångra', () => { S.g = before.g; S.set = before.set; saveGame(S.g); saveSettings(S.set); onImported(); }, 8000);
+    persist();   // spelet som pågår sparas först, så att Ångra får tillbaka det
+    let pwd0 = null; try { pwd0 = localStorage.getItem(PWD_KEY); } catch { /* blockerad */ }
+    const before = { raw: rawSlots(), set: S.set, slot: S.set.slot };
+    const ok = next.games.every((g, i) => g === undefined || saveGame(g, i)) && saveSettings(next.settings);
+    if (!ok) { snackbar('Kunde inte spara – lagringen är full. Inget ändrades.'); restoreSlots(before.raw); saveSettings(before.set); return; }
+    S.set = next.settings; S.g = loadGame(S.set.slot); onImported();
+    const newPwd = keep(pendingPwd); pendingPwd = null;
+    snackbar(newPwd ? 'Backupen är inläst. Koden från filen används nu för nya backuper.' : 'Backupen är inläst', 'Ångra', () => {
+      restoreSlots(before.raw); S.set = before.set; saveSettings(S.set);
+      if (newPwd) try { if (pwd0 == null) localStorage.removeItem(PWD_KEY); else localStorage.setItem(PWD_KEY, pwd0); } catch { /* blockerad */ }
+      onImported(true);
+    }, 8000);
   });
   // Radera all data: alla cb.-nycklar (spelet, inställningarna, koden, språket) och inget annat.
   $('cd-ok').addEventListener('click', () => {

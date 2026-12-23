@@ -1,8 +1,8 @@
 // app.js – Conquest buddy: start, spelloopen, pekstyrning (tryck, dra, håll + dra, nyp), panelen nedtill, ark och Bakåt.
 // Spellogiken ligger i game.js, ritningen i render.js, sparningen i store.js. Rendering av gränssnittet bara via el().
-import { newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, BUILDABLE, KINDS, popUsed, popCap, afford, MAP_W, MAP_H, ERA, inMap, bldById, nodeById, UNIT_COST } from './game.js';
+import { newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize } from './game.js';
 import { initSprites, draw, drawMini, miniToTile, iso, unIso } from './render.js';
-import { loadGame, saveGame } from './store.js';
+import { loadGame, saveGame, saveSettings } from './store.js';
 import { topLayer, layerDepth, closeTop } from './nav.js';
 import { S, el, btn, ICON, KIND_NAME, fmt, costText, snackbar } from './ui.js';
 import * as menu from './views/menu.js';
@@ -14,11 +14,12 @@ const CONFIG = {
   zoom: [0.8, 3.2],   // minsta och största zoom
   hold: 350,          // ms: håll kvar för markeringsruta
 };
-const B_ICON = { hall: '🏰', house: '🏠', mill: '🌾', lumber: '🪓', mine: '⛏️' };
-const U_NAME = { vil: 'Bybo', scout: 'Spejare' };
+const B_ICON = { hall: '🏰', house: '🏠', mill: '🌾', lumber: '🪓', mine: '⛏️', wall: '🧱', gate: '🚪', tower: '🗼', barracks: '⚔️', stable: '🐎', foundry: '🔥' };
+const U_ICON = { vil: '👤', scout: '🧭', spear: '🛡️', bow: '🏹', rider: '🐎', cannon: '💣' };
+const TAB_NAME = { eco: 'Ekonomi', def: 'Försvar', army: 'Armé' };
 const canvas = document.getElementById('map'), ctx = canvas.getContext('2d', { alpha: false });
 const mini = document.getElementById('mini'), mctx = mini.getContext('2d');
-const hud = document.getElementById('hud'), panel = document.getElementById('panel'), dlg = document.getElementById('sheet'), dlg2 = document.getElementById('sheet2');
+const pausedChip = document.getElementById('paused'), hud = document.getElementById('hud'), panel = document.getElementById('panel'), dlg = document.getElementById('sheet'), dlg2 = document.getElementById('sheet2');
 let view = { w: 0, h: 0 }, dpr = 1, needDraw = true, lastPanel = '';
 
 /* ---------- Storlek ---------- */
@@ -48,7 +49,7 @@ function goHome() { const h = home(); if (h) centerOn(h.x + (h.t === 'hall' ? 1.
 function ghost() {
   if (!S.build) return null;
   const s = BT[S.build.t].size, [tx, ty] = toTile(view.w / 2, view.h / 2), x = Math.round(tx - s / 2), y = Math.round(ty - s / 2);
-  return { t: S.build.t, x, y, ok: canPlace(S.g, S.build.t, x, y) && afford(S.g, BT[S.build.t].cost) };
+  return { t: S.build.t, x, y, ok: canPlace(S.g, S.build.t, x, y) && afford(S.g, bldCost(S.g, S.build.t)) };
 }
 
 /* ---------- Loopen ---------- */
@@ -57,7 +58,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.25, (now - last) / 1000); last = now;
   if (!S.g || hidden) return;
-  if (!S.paused && !S.sheet) {
+  setSize(S.g.size);   // kartans storlek följer spelet som visas (en backup kan ha läst in en annan)
+  if (!S.paused && !S.sheet && !S.g.over) {
     const steps = tick(S.g, dt * S.set.speed);
     if (steps) { needDraw = true; events(); }
     saveAt += dt;
@@ -69,6 +71,7 @@ function frame(now) {
   draw(ctx, S.g, S.cam, view, { sel: S.sel, ghost: ghost(), dpr, t: now / 1000, grid: S.set.grid });
   drawMini(mctx, S.g, mini.width, S.cam, view);
   if (rect) drawRect();
+  pausedChip.hidden = !S.paused || !!S.sheet;
   if (flash) drawFlash(now);
   renderHud(); renderPanel();
 }
@@ -79,6 +82,10 @@ function events() {
     if (e.k === 'met') { snackbar(`Du har upptäckt ett främmande folk i ${e.dir}!`, 'Visa', () => { const h = S.g.bld.find((b) => b.own === 1 && b.t === 'hall'); if (h) centerOn(h.x + 1.5, h.y + 1.5); }, 7000); if (navigator.vibrate) navigator.vibrate(30); }
     else if (e.k === 'built') snackbar(`${BT[e.t].name} är klar`);
     else if (e.k === 'explored') snackbar('Spejaren har utforskat allt den når');
+    else if (e.k === 'alarm') { snackbar('Fienden anfaller!', 'Visa', () => centerOn(e.x, e.y), 8000); if (navigator.vibrate) navigator.vibrate([60, 60, 60]); }
+    else if (e.k === 'age') snackbar(e.own ? `Motståndaren har nått ${AGES[e.n].name}` : `Ditt folk har nått ${AGES[e.n].name}!`, null, null, e.own ? 5000 : 6000);
+    else if (e.k === 'lostb') snackbar(`${BT[e.t].name} förstördes`);
+    else if (e.k === 'won' || e.k === 'lost') { persist(); S.build = null; S.sel.clear(); S.sheet = { kind: 'over' }; render(); if (navigator.vibrate) navigator.vibrate(e.k === 'won' ? [40, 40, 120] : 200); }
   }
 }
 
@@ -100,49 +107,80 @@ function selection() {
   for (const id of S.sel) { const u = g.units.find((x) => x.id === id); if (u) units.push(u); else { const b = bldById(g, id); if (b) blds.push(b); else { const n = nodeById(g, id); if (n && n.amt > 0) nodes.push(n); } } }
   return { units, blds, nodes };
 }
-const buildBtns = () => BUILDABLE.map((t) => el('button', { type: 'button', class: 'tool' + (afford(S.g, BT[t].cost) ? '' : ' poor'), 'data-act': 'build', 'data-t': t },
-  el('span', { class: 'ti', 'aria-hidden': 'true', text: B_ICON[t] }), el('span', { text: BT[t].name }), el('small', { 'data-no-tr': '', text: costText(BT[t].cost) })));
+const tool = (act, icon, name, cost, props = {}) => el('button', { type: 'button', class: 'tool' + (props.poor ? ' poor' : ''), 'data-act': act, ...props, poor: null },
+  el('span', { class: 'ti', 'aria-hidden': 'true', text: icon }), el('span', { text: name }), cost ? el('small', { 'data-no-tr': '', text: cost }) : null);
+// Byggen i tre flikar: Ekonomi, Försvar (mur, port, torn, mur runt basen) och Armé. Låsta visar vilken ålder som krävs.
+function buildBtns() {
+  const g = S.g, tab = BUILD_TABS[S.tab] ? S.tab : 'eco';
+  const list = BUILD_TABS[tab].map((t) => unlocked(g, t)
+    ? tool('build', B_ICON[t], BT[t].name, costText(bldCost(g, t)), { 'data-t': t, poor: !afford(g, bldCost(g, t)) })
+    : tool('build', B_ICON[t], BT[t].name, '🔒 ' + AGES[BT[t].age].name, { 'data-t': t, poor: true }));
+  if (tab === 'def') list.push(tool('ring', '🏯', 'Mur runt basen', ''));
+  return list;
+}
+const tabs = () => el('div', { class: 'p-tabs', role: 'tablist' }, Object.keys(BUILD_TABS).map((k) => el('button', { type: 'button', role: 'tab', class: 'tab' + ((S.tab || 'eco') === k ? ' on' : ''), 'aria-selected': String((S.tab || 'eco') === k), 'data-act': 'tab', 'data-v': k, text: TAB_NAME[k] })));
+function trainBtns(b) {
+  const g = S.g, out = [];
+  for (const t of BT[b.t].trains || []) {
+    if (!unlocked(g, t)) { out.push(tool('noop', U_ICON[t], UT[t].name, '🔒 ' + AGES[UT[t].age].name, { poor: true, disabled: true })); continue; }
+    out.push(tool('train', U_ICON[t], UT[t].name, costText(unitCost(g, t)), { 'data-u': t, 'data-hold': 'train5', poor: !afford(g, unitCost(g, t)) }));
+  }
+  if (b.t === 'hall' && g.age[0] + 1 < AGES.length) {
+    const next = AGES[g.age[0] + 1], busy = b.q.some((x) => x.t === 'age');
+    out.push(tool('ageup', '⬆️', busy ? 'Utvecklas…' : next.name, costText(next.cost), { poor: busy || !afford(g, next.cost), disabled: busy ? true : null }));
+  }
+  if (b.q.length) out.push(btn('↶ Ta bort', 'untrain', { class: 'tool' }));
+  if (b.t === 'hall') out.push(el('label', { class: 'tool check-tool' }, el('input', { type: 'checkbox', 'data-on': 'autotrain', checked: g.autoTrain ? true : null }), el('span', { text: '🔁 Bybor hela tiden' })));
+  return out;
+}
+const hp = (o, max) => ` · ❤ ${Math.ceil(o.hp)}/${max}`;
 function renderPanel() {
-  const g = S.g, sel = selection(), idle = idleVils(g).length;
-  let title, info = '', tools = [];
+  const g = S.g, sel = selection(), idle = idleVils(g).length, nArmy = army(g).length;
+  let title, info = '', tools = [], showTabs = false;
   if (S.build) {
     const gh = ghost(), t = S.build.t;
-    title = 'Placera: ' + BT[t].name; info = gh.ok ? 'Dra kartan så att huset hamnar rätt.' : afford(g, BT[t].cost) ? 'Går inte här – dra kartan till fri, utforskad mark.' : 'Inte tillräckligt med resurser.';
-    tools = [btn('✕ Avbryt', 'back', { class: 'tool wide' }), btn('✓ Bygg', 'place', { class: 'tool wide primary', disabled: gh.ok ? null : true })];
+    title = 'Placera: ' + BT[t].name; info = gh.ok ? (BT[t].size === 1 ? 'Dra kartan och tryck Bygg för varje bit. Klar när du är nöjd.' : 'Dra kartan så att huset hamnar rätt.') : afford(g, bldCost(g, t)) ? 'Går inte här – dra kartan till fri, utforskad mark.' : 'Inte tillräckligt med resurser.';
+    tools = [btn(BT[t].size === 1 ? '✓ Klar' : '✕ Avbryt', 'back', { class: 'tool wide' }), btn('✓ Bygg', 'place', { class: 'tool wide primary', disabled: gh.ok ? null : true })];
   } else if (sel.units.length) {
-    const vils = sel.units.filter((u) => u.t === 'vil'), sc = sel.units.filter((u) => u.t === 'scout');
-    title = sel.units.length === 1 ? U_NAME[sel.units[0].t] : `${sel.units.length} enheter`;
+    const vils = sel.units.filter((u) => u.t === 'vil'), sc = sel.units.filter((u) => u.t === 'scout'), mil = sel.units.filter((u) => MILITARY.includes(u.t));
     const u = sel.units[0];
-    info = sel.units.length === 1 ? taskText(u) : `${vils.length} bybor, ${sc.length} spejare`;
-    if (vils.length) tools = buildBtns();
-    if (sc.length) tools.push(btn('🧭 Utforska', 'explore', { class: 'tool' }));
-    if (vils.some((v) => v.man)) tools.push(btn('⚖ Till fördelningen', 'release', { class: 'tool' }));
+    title = sel.units.length === 1 ? U_ICON[u.t] + ' ' + UT[u.t].name + (u.own ? ' (fiende)' : '') : `${sel.units.length} enheter`;
+    info = sel.units.length === 1 ? taskText(u) + hp(u, uMax(g, u)) : [vils.length ? `${vils.length} bybor` : '', mil.length ? `${mil.length} soldater` : '', sc.length ? `${sc.length} spejare` : ''].filter(Boolean).join(', ');
+    if (u.own === 0) {
+      if (vils.length) { tools = buildBtns(); showTabs = true; }
+      if (mil.length) tools.push(btn('⚔ Anfall', 'charge', { class: 'tool' }), btn('🏰 Hem', 'regroup', { class: 'tool' }));
+      if (sc.length) tools.push(btn('🧭 Utforska', 'explore', { class: 'tool' }));
+      if (vils.some((v) => v.man)) tools.push(btn('⚖ Till fördelningen', 'release', { class: 'tool' }));
+    }
   } else if (sel.blds.length) {
     const b = sel.blds[0];
-    title = B_ICON[b.t] + ' ' + BT[b.t].name + (b.own ? ' (främmande)' : '');
-    if (b.own) info = 'Ett annat folks läger.';
+    title = B_ICON[b.t] + ' ' + BT[b.t].name + (b.own ? ' (' + CIVS[g.civ[1]].name + ')' : '');
+    if (b.own) info = 'Fiendens byggnad' + hp(b, bMax(g, b)) + '. Markera soldater och tryck här för att anfalla.';
     else if (b.prog < 1) { info = `Byggs: ${Math.floor(b.prog * 100)} %`; tools = [btn('✕ Avbryt bygget', 'cancelsite', { class: 'tool' })]; }
-    else if (b.t === 'hall') {
-      info = b.q.length ? `Tränar ${b.q.length} bybor (${Math.ceil(b.q[0].left)} s)` : popUsed(g) >= popCap(g) ? 'Fullt – bygg fler hus' : 'Tar emot alla resurser';
-      tools = [el('button', { type: 'button', class: 'tool' + (afford(g, UNIT_COST.vil) ? '' : ' poor'), 'data-act': 'train', 'data-hold': 'train5' }, el('span', { class: 'ti', 'aria-hidden': 'true', text: '👤' }), el('span', { text: 'Bybo' }), el('small', { 'data-no-tr': '', text: costText(UNIT_COST.vil) })),
-        b.q.length ? btn('↶ Ta bort', 'untrain', { class: 'tool' }) : null,
-        el('label', { class: 'tool check-tool' }, el('input', { type: 'checkbox', 'data-on': 'autotrain', checked: g.autoTrain ? true : null }), el('span', { text: '🔁 Hela tiden' }))];
-    } else info = BT[b.t].drop.length ? 'Tar emot ' + BT[b.t].drop.map((k) => KIND_NAME[k].toLowerCase()).join(' och ') : '+5 befolkning';
+    else {
+      const q = b.q[0];
+      info = (q ? (q.t === 'age' ? `Utvecklas till ${AGES[g.age[0] + 1].name} (${Math.ceil(q.left)} s)` : `Tränar ${b.q.length} (${Math.ceil(q.left)} s)`)
+        : BT[b.t].trains && popUsed(g) >= popCap(g) ? 'Fullt – bygg fler hus' : BT[b.t].drop.length ? 'Tar emot ' + BT[b.t].drop.map((k) => KIND_NAME[k].toLowerCase()).join(' och ') : BT[b.t].pop ? '+5 befolkning' : BT[b.t].atk ? 'Skjuter på fiender inom ' + BT[b.t].rng + ' rutor' : b.t === 'gate' ? 'Ditt folk går igenom, fienden inte' : '') + hp(b, bMax(g, b));
+      if (BT[b.t].trains) tools = trainBtns(b);
+    }
   } else if (sel.nodes.length) {
     const n = sel.nodes[0]; title = ICON[n.k] + ' ' + KIND_NAME[n.k]; info = `${Math.ceil(n.amt)} kvar`;
   } else {
-    title = ERA; info = 'Tryck på en bybo, eller välj ett bygge.';
-    tools = buildBtns();
+    title = CIVS[g.civ[0]].flag + ' ' + AGES[g.age[0]].name; info = 'Tryck på en bybo, eller välj ett bygge.';
+    tools = buildBtns(); showTabs = true;
   }
   const top = [el('div', { class: 'p-title' }, el('b', { text: title }), el('span', { class: 'muted', text: info })),
     S.sel.size && !S.build ? btn('✕', 'back', { class: 'icon-btn', 'aria-label': 'Avmarkera' }) : null];
-  const quick = S.build ? [] : [btn(`💤 ${idle}`, 'idle', { class: 'chip' + (idle ? ' warn' : ''), 'aria-label': 'Lediga bybor', title: 'Lediga bybor' }), btn('⚖ Fördela', 'alloc', { class: 'chip' }), btn('🏰', 'home', { class: 'chip', 'aria-label': 'Till stadskärnan' }), btn('🔍', 'zoom', { class: 'chip', 'aria-label': 'Zooma' })];
-  const key = JSON.stringify([title, info, tools.map((t) => (t ? t.className + t.textContent + t.disabled : '')), idle, S.sel.size, !!S.build, g.autoTrain]);
+  const quick = S.build ? [] : [btn(`💤 ${idle}`, 'idle', { class: 'chip' + (idle ? ' warn' : ''), 'aria-label': 'Lediga bybor', title: 'Lediga bybor' }), btn('⚖ Fördela', 'alloc', { class: 'chip' }),
+    btn(`⚔ ${nArmy}`, 'armysel', { class: 'chip', 'aria-label': 'Alla soldater', title: 'Alla soldater' }), btn('🏰', 'home', { class: 'chip', 'aria-label': 'Till stadskärnan' })];
+  const key = JSON.stringify([title, info, tools.map((t) => (t ? t.className + t.textContent + t.disabled : '')), idle, nArmy, S.sel.size, !!S.build, g.autoTrain, showTabs, S.tab]);
   if (key === lastPanel) return; lastPanel = key;
-  panel.replaceChildren(el('div', { class: 'p-head' }, ...top), el('div', { class: 'p-quick' }, ...quick), el('div', { class: 'p-tools' + (S.build ? ' two' : '') }, ...tools));
+  panel.replaceChildren(el('div', { class: 'p-head' }, ...top), el('div', { class: 'p-quick' }, ...quick), showTabs ? tabs() : null, el('div', { class: 'p-tools' + (S.build ? ' two' : '') }, ...tools));
 }
 function taskText(u) {
+  if (u.task === 'attack') return 'Slåss';
   if (u.t === 'scout') return u.task === 'explore' ? 'Utforskar' : u.task === 'move' ? 'Går' : 'Väntar';
+  if (MILITARY.includes(u.t)) return u.task === 'move' ? 'Går' : 'Vaktar';
   if (u.task === 'build') return 'Bygger';
   if (u.task === 'gather' || u.task === 'drop') return 'Samlar ' + KIND_NAME[u.job].toLowerCase() + (u.carry ? ` (${Math.floor(u.carry.n)})` : '');
   if (u.task === 'move') return 'Går';
@@ -265,6 +303,11 @@ function tap(sx, sy) {
     if (dbl) selectType(h.u.t); else { S.sel.clear(); S.sel.add(h.u.id); }
     return render();
   }
+  if (mine.length && h.u) {   // tryck på en fiende med egna markerade: anfall
+    const [fx, fy] = [Math.floor(h.u.x), Math.floor(h.u.y)];
+    if (order(g, mine.map((u) => u.id), fx, fy, h.u.id)) mark(fx, fy, 'attack');
+    needDraw = true; lastPanel = ''; return;
+  }
   if (mine.length && inMap(h.x, h.y)) {   // order till markerade
     const k = order(g, mine.map((u) => u.id), h.x, h.y);
     if (k) mark(h.x, h.y, k);
@@ -275,7 +318,7 @@ function tap(sx, sy) {
   render();
 }
 let flash = null;
-const FLASH = { move: '#ffffff', gather: '#ffd166', build: '#7ee08a' };
+const FLASH = { move: '#ffffff', gather: '#ffd166', build: '#7ee08a', attack: '#ff5a4a' };
 function drawFlash(now) {   // kort ring där ordern gavs
   const a = (now - flash.t) / 600; if (a > 1) { flash = null; return; }
   const [x, y] = toScreen(flash.x + 0.5, flash.y + 0.5), z = S.cam.z;
@@ -319,9 +362,12 @@ const ACTS = {
     idleI = (idleI + 1) % list.length; const u = list[idleI];
     S.sel.clear(); S.sel.add(u.id); centerOn(u.x, u.y); render();
   },
+  tab: (t) => { S.tab = t.dataset.v; lastPanel = ''; renderPanel(); },
+  noop: () => {},
   build: (t) => {
     const k = t.dataset.t;
-    if (!afford(S.g, BT[k].cost)) { snackbar('Inte tillräckligt: ' + costText(BT[k].cost)); return; }
+    if (!unlocked(S.g, k)) { snackbar(`${BT[k].name} kräver ${AGES[BT[k].age].name} – utveckla i stadskärnan`); return; }
+    if (!afford(S.g, bldCost(S.g, k))) { snackbar('Inte tillräckligt: ' + costText(bldCost(S.g, k))); return; }
     S.sel.clear(); S.build = { t: k };
     // spöket börjar på närmaste lediga plats runt mitten av skärmen
     const s = BT[k].size, [cx, cy] = toTile(view.w / 2, view.h / 2);
@@ -337,11 +383,22 @@ const ACTS = {
     const r = place(S.g, gh.t, gh.x, gh.y);
     if (r.error) { snackbar(r.error); return; }
     if (navigator.vibrate) navigator.vibrate(12);
+    if (BT[gh.t].size === 1 && afford(S.g, bldCost(S.g, gh.t))) { lastPanel = ''; needDraw = true; return; }   // mur och torn: bygg flera i rad
     S.build = null; render();
     snackbar(BT[gh.t].name + ' placerad – byggarna går dit');
   },
-  train: () => { const h = selection().blds[0]; if (!h) return; if (!train(S.g, h.id)) snackbar(popUsed(S.g) >= popCap(S.g) ? 'Fullt – bygg fler hus' : 'Inte tillräckligt med mat'); lastPanel = ''; },
-  train5: () => { const h = selection().blds[0]; if (h) { const n = train(S.g, h.id, 'vil', 5); snackbar(n ? `${n} bybor i kö` : 'Kan inte träna fler nu'); lastPanel = ''; } },
+  ring: () => {
+    const plan = planRing(S.g);
+    if (!plan.length) { snackbar('Ingen plats för en mur – utforska runt basen först'); return; }
+    const r = buildRing(S.g); render();
+    snackbar(r.placed === r.total ? `Muren är utlagd: ${r.placed} delar med portar – byggarna börjar` : r.placed ? `${r.placed} av ${r.total} delar utlagda – samla mer sten och tryck igen` : 'Inte tillräckligt med sten', null, null, 6000);
+  },
+  train: (t) => { const h = selection().blds[0], u = t.dataset.u || 'vil'; if (!h) return; if (!train(S.g, h.id, u)) snackbar(popUsed(S.g) >= popCap(S.g) ? 'Fullt – bygg fler hus' : 'Inte tillräckligt: ' + costText(unitCost(S.g, u))); lastPanel = ''; },
+  train5: (t) => { const h = selection().blds[0], u = (t && t.dataset.u) || 'vil'; if (h) { const n = train(S.g, h.id, u, 5); snackbar(n ? `${n} × ${UT[u].name} i kö` : 'Kan inte träna fler nu'); lastPanel = ''; } },
+  ageup: () => { if (!ageUp(S.g)) { const n = AGES[S.g.age[0] + 1]; snackbar(n ? 'Inte tillräckligt: ' + costText(n.cost) : 'Högsta åldern'); } else snackbar(`Ditt folk utvecklas till ${AGES[S.g.age[0] + 1].name}`); lastPanel = ''; },
+  charge: () => { const ids = selection().units.map((u) => u.id), n = charge(S.g, ids); snackbar(n > 0 ? `${n} soldater anfaller` : n < 0 ? 'Ingen känd fiende – utforska först' : 'Inga soldater valda'); lastPanel = ''; },
+  regroup: () => { const n = regroup(S.g, selection().units.map((u) => u.id)); if (n) snackbar('Soldaterna går hem'); lastPanel = ''; },
+  armysel: () => { const a = army(S.g); if (!a.length) { snackbar('Inga soldater än – bygg en kasern (kräver Bygd)'); return; } S.sel.clear(); a.forEach((u) => S.sel.add(u.id)); centerOn(a[0].x, a[0].y); render(); },
   untrain: () => { const h = selection().blds[0]; if (h) untrain(S.g, h.id); lastPanel = ''; },
   autotrain: (t) => { S.g.autoTrain = t.checked; if (t.checked) { const h = S.g.bld.find((b) => b.own === 0 && b.t === 'hall' && b.prog >= 1); if (h && !h.q.length) train(S.g, h.id); } lastPanel = ''; },
   cancelsite: () => { const b = selection().blds[0]; if (b && cancelSite(S.g, b.id)) { S.sel.clear(); render(); snackbar('Bygget avbröts, resurserna är tillbaka'); } },
@@ -349,7 +406,7 @@ const ACTS = {
   release: () => { release(S.g, [...S.sel]); lastPanel = ''; snackbar('Byborna följer fördelningen igen'); },
 };
 let idleI = -1;
-const ctxObj = { render, dirty: () => { needDraw = true; }, newGame: startNew };
+const ctxObj = { render, dirty: () => { needDraw = true; }, newGame: startNew, openSlot, persist };
 let holdBtn = 0, held = false;
 document.addEventListener('pointerdown', (e) => {   // håll på en knapp med data-hold (t.ex. 5 bybor)
   const t = e.target.closest('[data-hold]'); if (!t) return;
@@ -365,25 +422,41 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => { const t = e.target.closest('[data-on]'); if (!t) return; const f = ACTS[t.dataset.on]; if (f) f(t, ctxObj); });
 
 /* ---------- Sparning och start ---------- */
-function persist() { if (S.g && !saveGame(S.g)) snackbar('Kunde inte spara – lagringen är full'); }
+function persist() { if (S.g && !saveGame(S.g, S.set.slot)) snackbar('Kunde inte spara – lagringen är full'); }
 document.addEventListener('visibilitychange', () => {
   hidden = document.hidden;
   if (hidden) persist(); else { last = performance.now(); needDraw = true; }
 });
 addEventListener('pagehide', persist);
+// Nytt spel på den valda sparplatsen, med land, storlek och svårighet från inställningarna (Nytt spel-arket).
 function startNew() {
-  S.g = newGame(); S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; S.paused = false;
-  persist(); goHome(); render();
-  snackbar('Ett nytt läger! Placera ett hus, så går byggarna dit.', null, null, 5000);
+  if (S.newSlot != null) { persist(); S.set.slot = S.newSlot; S.newSlot = null; }
+  S.g = newGame(undefined, { size: S.set.size, diff: S.set.diff, civ: S.set.civ }); S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; S.paused = false;
+  saveSettings(S.set); persist(); goHome(); render();
+  snackbar(`${CIVS[S.g.civ[0]].flag} Ett nytt läger! Placera ett hus, så går byggarna dit.`, null, null, 5000);
 }
-function onImported() { S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; if (!S.g) S.g = newGame(); goHome(); render(); }
+// Byt sparplats: spelet som pågår sparas, det på platsen läses in (tom plats: Nytt spel).
+function openSlot(i) {
+  let g = null; try { g = loadGame(i); } catch { g = null; }
+  if (S.g) setSize(S.g.size);
+  if (!g) { S.newSlot = i; S.sheet2 = { kind: 'newq' }; render(); return; }   // platsen byts först när Starta trycks
+  persist(); S.set.slot = i; S.newSlot = null; saveSettings(S.set);
+  S.g = g; S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; goHome(); render();
+  snackbar(`Plats ${i + 1}: ${CIVS[g.civ[0]].name}`);
+}
+function onImported(reload) {
+  S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null;
+  if (reload || !S.g) { try { S.g = loadGame(S.set.slot); } catch { S.g = null; } }
+  if (!S.g) S.g = newGame(undefined, { size: S.set.size, diff: S.set.diff, civ: S.set.civ });
+  setSize(S.g.size); goHome(); render();
+}
 
 function start() {
   document.getElementById('version').textContent = self.APP_VERSION || '';
   resize();
   initSprites(dpr);
   initData({ render, persist, onImported });   // först: felrutan ska kunna nå Data (backup, radera)
-  try { S.g = loadGame(); } catch { S.g = null; snackbar('Det sparade spelet gick inte att läsa – ett nytt startas. Läs in en backup under Meny → Data.', null, null, 8000); }
+  try { S.g = loadGame(S.set.slot); } catch { S.g = null; snackbar('Det sparade spelet gick inte att läsa – ett nytt startas. Läs in en backup under Meny → Data.', null, null, 8000); }
   if (S.g) { goHome(); render(); setTimeout(maybeAskBackup, 3000); } else startNew();
   history.replaceState({ cb: 1, depth: 0 }, '');
   requestAnimationFrame(frame);

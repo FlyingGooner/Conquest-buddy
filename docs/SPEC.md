@@ -17,27 +17,36 @@ Eget strategispel (realtid, uppifrån och snett, isometriskt rutnät) för mobil
 - Rutnät på kartan (av/på under Meny), tydligare i byggläget.
 - Bakåt: arket → byggläget → markeringen (`nav.js`).
 
-## Världen (0.1)
-- Karta 48 × 64 rutor från ett frö: gräs, sand, vatten (sjöar), skogar. Vadställe grävs om baserna inte når varandra.
-- Rättvis start: bär, guld, sten och en skogsdunge nära båda baserna; rikare resurser längre bort.
+## Världen (0.3)
+- Tre kartstorlekar från ett frö: liten 40 × 52, mellan 48 × 64, stor 64 × 88 rutor. Gräs, sand, vatten (sjöar), skogar. Vadställe grävs om baserna inte når varandra.
+- Rättvis start: bär, guld, sten och en skogsdunge nära båda baserna; rikare resurser längre bort (fler på större kartor).
 - Dimma i två lager: svart = aldrig sett, mörkt = sett men inte nu. Motståndarens enheter syns bara där du ser.
-- Ett annat folk med stadskärna och hus någonstans i norr. Upptäcks det kommer ett meddelande med väderstreck. Står still i 0.1.
+- Ett annat folk i norr. Upptäcks det kommer ett meddelande med väderstreck.
 
-## Ekonomi (0.1)
+## Länder (0.3, användaren 2026-12-23)
+- Åtta länder med två fördelar var ur historien (egna siffror): Sverige, England, Frankrike, Ryssland, Spanien, Mongoliet, Kina, Osmanska riket (`CIVS` i `game.js`). Motståndaren får ett annat land.
+
+## Ekonomi och tidsåldrar (0.3)
 - Resurser: mat, trä, guld, sten. Bybor bär 10 och lämnar av vid närmaste upplag som tar emot sorten.
-- Byggnader: Stadskärna (allt, +5), Hus (30 trä, +5), Kvarn (60 trä, mat), Sågverk (60 trä, trä), Gruvläger (60 trä, guld och sten).
-- Bybo: 50 mat, 12 s. Kö på 10; håll = 5; "Hela tiden".
-- Tidsålder 1 **Läger**. Senare: **Bygd**, **Fäste**, **Rike** (egna namn).
+- Tidsåldrar **Läger → Bygd → Fäste → Rike** (egna namn), forskas i stadskärnan. Varje ålder: +10 % insamling, +15 % liv på byggnader, soldater +10 % liv och +1 skada.
+- Ekonomi: Stadskärna, Hus, Kvarn, Sågverk, Gruvläger. Försvar: Mur, Port (bara ägaren går igenom), Torn (Bygd), "Mur runt basen" (ring med en port per sida). Armé: Kasern (Bygd: spjutman, bågskytt), Stall (Bygd: ryttare, spejare), Gjuteri (Fäste: kanon).
+
+## Strid (0.3)
+- Enheter har liv, skada, räckvidd och tid mellan slag. Spjutmän slår hårt mot ryttare, ryttare mot bågskyttar och kanoner, bågskyttar mot spjutmän; kanoner mot byggnader.
+- Stillastående soldater anfaller fiender inom synhåll. Torn och stadskärnor skjuter. ⚔ Anfall skickar soldaterna mot närmaste kända fiendebyggnad, 🏰 Hem samlar dem.
+- Motståndaren: samlar, bygger hus och upplag, kaserner och torn, går upp i ålder och anfaller i vågor som växer. Svårighet (lätt, normal, svår) styr insamling, första anfallet (12, 8, 5,5 min), hur ofta, hur stort och hur långt den utvecklas. Murar som står i vägen slås sönder.
+- Larm när fiendens soldater syns nära dina byggnader. Seger/förlust när en stadskärna faller.
+
+## Sparplatser (0.3)
+- Tre platser (`cb.game`, `cb.game2`, `cb.game3`), byts under Meny → Sparade spel. Backup-filen tar med alla tre.
 
 ## Teknik
 - Canvas 2D (inte WebGL): sprites tecknas i kod en gång vid start (skuggning, ljus från vänster) och kopieras med `drawImage`. Bara synliga rutor ritas. Högst 30 bilder/s, inget när inget rör sig eller appen är dold. Simulering 10 steg/s (`game.js`, ren, testad i Node).
 - `game.js` logik, `render.js` ritning, `app.js` styrning och panel, `store.js` sparning, `nav.js` Bakåt, `views/menu.js` ark, `views/data.js` kortet Data.
-- Sparning: `cb.game` (packat spel, terrängen skapas av fröet), `cb.settings`, `cb.pwd`, `cb.lang`. Var 20:e s, när appen döljs och vid pagehide.
+- Sparning: tre platser (packat spel, terrängen skapas av fröet och storleken), `cb.settings`, `cb.pwd`, `cb.lang`. Var 20:e s, när appen döljs och vid pagehide.
 
 ## Säkerhet
 Som de andra apparna: CSP `connect-src 'none'`, inga externa resurser, `textContent`/`el()`, `validate()` på allt som läses in, krypterad backup-fil (U5), `sessionStorage` bara för startskyddet.
 
 ## Plan
-- 0.2 strid (spjutmän, bågskyttar, ryttare), motståndaren bygger och anfaller, larmklocka.
-- 0.3 tidsåldrar och teknikträd, murar ("mur runt basen" som uppgift), torn.
-- 0.4 flera motståndare, egna folk med fördelar, kartyper, segervillkor.
+- 0.4 flera motståndare, kartyper, fler segervillkor, uppgraderingar per byggnad (teknikträd).

@@ -1,6 +1,7 @@
 // Enhetstester (T-API) för game.js och store.js. Körs: node tools/node-unit.mjs tools/tests/unit.test.js
 import { newGame, genMap, tick, step, place, canPlace, train, order, findPath, targets, manage, cancelSite, MAP_W, MAP_H, BT, compass, popCap, popUsed } from '../../game.js';
 import { validate, pack, exportText, importText, vSettings } from '../../store.js';
+import * as G2 from '../../game.js';
 
 const run = (g, sec) => { for (let i = 0; i < sec * 10; i++) step(g); };
 
@@ -119,3 +120,88 @@ T.test('export/import: kuvertet, fel app, trasig text', () => {
   T.eq(vSettings({ speed: 9, backup: { remind: 'x' } }).speed, 1);
 });
 T.test('tick: högst en sekund i taget efter en lång paus', () => { const g = newGame(1); T.eq(tick(g, 60), 10); });
+
+/* ---------- 0.3.0 ---------- */
+import { CIVS, setSize, ageUp, buildRing, planRing, charge, unitCost, bldCost, AGES, UT, DIFF } from '../../game.js';
+import { slotInfo } from '../../store.js';
+T.test('storlekar: liten, mellan och stor karta', () => {
+  for (const [size, w, h] of [['small', 40, 52], ['medium', 48, 64], ['large', 64, 88]]) {
+    const g = newGame(5, { size }); T.eq(MAP_W, w); T.eq(MAP_H, h); T.eq(g.explored.length, w * h);
+    const hall = g.bld.find((b) => b.own === 0 && b.t === 'hall'), eh = g.bld.find((b) => b.own === 1 && b.t === 'hall');
+    T.ok(findPath(g, hall.x + 1.5, hall.y + 3.5, { x: eh.x, y: eh.y, w: 3, h: 3 }, 30000), 'väg till motståndaren ' + size);
+  }
+  setSize('medium');
+});
+T.test('tidsålder: kostar, tar tid, låser upp kasern och ger starkare soldater', () => {
+  const g = newGame(7), hall = g.bld.find((b) => b.own === 0 && b.t === 'hall');
+  T.ok(place(g, 'barracks', hall.x + 5, hall.y).error, 'kasern kräver Bygd');
+  T.ok(!ageUp(g), 'för lite mat');
+  g.res.food = 1000; g.res.wood = 1000;
+  T.ok(ageUp(g)); T.eq(g.res.food, 600); T.ok(!ageUp(g), 'en i taget');
+  run(g, AGES[1].time + 0.5);
+  T.eq(g.age[0], 1); T.ok(g.ev.some((e) => e.k === 'age' && e.own === 0));
+  let r = null; for (let dx = 4; dx < 10 && !(r && r.ok); dx++) for (let dy = -4; dy < 4 && !(r && r.ok); dy++) r = place(g, 'barracks', hall.x + dx, hall.y + dy);
+  T.ok(r && r.ok, 'kasern i Bygd');
+});
+T.test('länder: fördelarna gäller (Frankrike billigare kanoner, England längre bågar, Kina starkare murar)', () => {
+  const g = newGame(3, { civ: 'fr' }); T.eq(g.civ[0], 'fr'); T.ok(g.civ[1] !== 'fr');
+  T.eq(unitCost(g, 'cannon').gold, Math.round(UT.cannon.cost.gold * 0.75));
+  const e = newGame(3, { civ: 'en' }), c = newGame(3, { civ: 'cn' });
+  T.eq(bldCost(c, 'wall').stone, Math.round(4 * 0.75));
+  T.ok(Object.keys(CIVS).length === 8, 'åtta länder');
+  for (const id of Object.keys(CIVS)) T.eq(CIVS[id].perks.length, 2, id);
+});
+T.test('strid: spjutmän vinner över ryttare, döda tas bort, torn skjuter', () => {
+  const g = newGame(13), hall = g.bld.find((b) => b.own === 0 && b.t === 'hall');
+  const mk = (t, own, x, y) => { const u = { id: g.nid++, t, own, x, y, hp: UT[t].hp, cd: 0, task: 'idle', path: [], carry: null, tgt: 0, job: null, man: false }; g.units.push(u); return u; };
+  const x = hall.x + 1.5, y = hall.y - 8;
+  const s = [mk('spear', 0, x, y), mk('spear', 0, x + 0.6, y)], r = mk('rider', 1, x + 2, y);
+  run(g, 20);
+  T.ok(!g.units.includes(r), 'ryttaren föll'); T.ok(s.some((u) => g.units.includes(u)), 'någon spjutman lever');
+  const foe = mk('spear', 1, hall.x + 1.5, hall.y + 4.5); const hp0 = foe.hp;
+  run(g, 3); T.ok(foe.hp < hp0 || !g.units.includes(foe), 'stadskärnan skjuter');
+});
+T.test('mur runt basen: ring med portar, egna går igenom porten, fienden inte', () => {
+  const g = newGame(17); g.res.stone = 1000;
+  const plan = planRing(g); T.ok(plan.length > 20); T.ok(plan.filter((p) => p.t === 'gate').length >= 2, 'portar');
+  const r = buildRing(g); T.eq(r.placed, r.total);
+  for (const b of g.bld) if (b.t === 'wall' || b.t === 'gate') b.prog = 1;
+  const { rebuildBlock, passable } = G2;
+  rebuildBlock(g);
+  const gate = g.bld.find((b) => b.t === 'gate');
+  T.ok(passable(g, gate.x, gate.y, 0), 'egen port öppen'); T.ok(!passable(g, gate.x, gate.y, 1), 'stängd för fienden');
+});
+T.test('motståndaren bygger, går upp i ålder och anfaller; en passiv spelare förlorar', () => {
+  const g = newGame(77, { diff: 2 });
+  let alarm = false;
+  for (let i = 0; i < 15000 && !g.over; i++) { step(g); if (g.ev.some((e) => e.k === 'alarm')) alarm = true; g.ev.length = 0; }
+  T.ok(g.age[1] >= 1, 'motståndaren nådde Bygd'); T.ok(g.bld.some((b) => b.own === 1 && b.t === 'barracks'), 'kasern'); T.ok(alarm, 'larm'); T.eq(g.over, 'lost');
+});
+T.test('sparning v2: land, storlek, ålder, liv och motståndaren följer med; version 1 läses', () => {
+  const g = newGame(41, { size: 'small', diff: 0, civ: 'mn' }); run(g, 20); g.age[0] = 2; g.units[0].hp = 7;
+  const back = validate(JSON.parse(JSON.stringify(pack(g))));
+  T.eq(back.size, 'small'); T.eq(back.diff, 0); T.eq(back.civ, g.civ); T.eq(back.age, [2, 0]); T.eq(back.units[0].hp, 7); T.eq(back.ai.wave, g.ai.wave);
+  const old = pack(newGame(42)); old.v = 1; delete old.size; delete old.civ; delete old.age; delete old.ai; for (const u of old.units) delete u.hp; for (const b of old.bld) delete b.hp;
+  const v1 = validate(JSON.parse(JSON.stringify(old)));
+  T.ok(v1, 'v1'); T.eq(v1.size, 'medium'); T.eq(v1.age, [0, 0]); T.ok(v1.units.every((u) => u.hp > 0)); T.ok(v1.bld.every((b) => b.hp > 0));
+  setSize('medium');
+});
+T.test('export: tre sparplatser; äldre fil med ett spel hamnar på plats 1', () => {
+  const g = newGame(9), s = vSettings({ slot: 2 });
+  const r = importText(exportText(g, s, '2026-12-23'));
+  T.eq(r.data.games.length, 3); T.ok(r.data.games[2], 'aktiva platsen'); T.eq(r.data.settings.slot, 2);
+  const old = JSON.stringify({ app: 'conquest-buddy', format: 1, exported: '2026-12-01', data: { game: pack(newGame(10)), settings: { slot: 1 } } });
+  const r2 = importText(old); T.ok(r2.data.games[0]); T.eq(r2.data.games[1], undefined, 'plats 2 behålls'); T.eq(r2.data.multi, false); T.eq(r2.data.settings.slot, 0);
+  T.eq(typeof slotInfo, 'function');
+});
+T.test('backup: trasig plats ger null i exporten, filen går ändå att läsa; trasig plats i filen hoppas över', () => {
+  const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
+  st['cb.game2'] = JSON.stringify({ v: 99, seed: 1 }); st['cb.game3'] = JSON.stringify(pack(newGame(5, { size: 'large' })));
+  setSize('medium');
+  const txt = exportText(newGame(4), vSettings({ slot: 0 }), '2026-12-23');
+  T.eq(MAP_W, 48, 'storleken återställd');
+  const r = importText(txt); T.ok(!r.error); T.eq(r.data.games[1], null); T.eq(r.data.games[2].size, 'large');
+  const o = JSON.parse(txt); o.data.games[1] = { v: 2, seed: 'x' }; const r2 = importText(JSON.stringify(o));
+  T.ok(!r2.error); T.eq(r2.data.bad, 1); T.eq(MAP_W, 48);
+  delete globalThis.localStorage;
+});

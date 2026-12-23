@@ -112,3 +112,19 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 #snack-action { margin-left: auto; border: 0; background: transparent; color: #8a5a00; font-weight: 700; padding: 6px 10px; }
 #snack-action[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* 0.3.0: byggflikar, pausat, länder och sparplatser */
+.p-tabs { display: flex; gap: 4px; }
+.tab { flex: 1; min-height: 32px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: .85rem; }
+.tab.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 700; }
+.paused-chip { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 14px 20px; border-radius: 999px; border: 2px solid var(--primary); background: rgba(13, 15, 12, .82); color: var(--fg); font: inherit; font-size: 1rem; font-weight: 600; }
+.paused-chip[hidden] { display: none; }
+.civ-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.civ { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); color: inherit; font: inherit; font-size: .72rem; text-align: center; }
+.civ.on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); color: var(--primary); }
+.civ-flag { font-size: 1.4rem; line-height: 1.1; }
+.civ-info { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--surface2); margin: 6px 0; }
+.slot { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.slot:first-of-type { border-top: 0; }
+.slot.on .slot-txt b { color: var(--primary); }
+.slot-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }

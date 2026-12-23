@@ -1,7 +1,7 @@
 // views/menu.js – arken: Meny (inställningar, hjälp, Data, Alla mina appar, Om), Fördela folk och Nytt spel?
-import { KINDS, targets, counts, ERA } from '../game.js';
+import { KINDS, targets, counts, AGES, CIVS, CIV_IDS, DIFF, SIZES } from '../game.js';
 import { S, el, btn, ICON, KIND_NAME } from '../ui.js';
-import { saveSettings } from '../store.js';
+import { saveSettings, slotInfo } from '../store.js';
 import { dataCard, ACTS as DATA_ACTS } from './data.js';
 import { HELP } from '../help.js';
 
@@ -20,14 +20,27 @@ function menu() {
       el('div', { class: 'chips', role: 'group', 'aria-label': 'Hastighet' }, el('span', { class: 'muted', text: 'Hastighet' }),
         [[0.5, 'Långsam'], [1, 'Normal'], [2, 'Snabb']].map(([v, l]) => el('button', { type: 'button', class: 'chip' + (S.set.speed === v ? ' on' : ''), 'data-act': 'speed', 'data-v': v, 'aria-pressed': String(S.set.speed === v), text: l }))),
       sw('grid', S.set.grid, 'Visa rutnät'),
-      el('p', { class: 'muted small', text: 'Spelet sparas av sig självt var 20:e sekund och när appen stängs.' }),
-      btn('Nytt spel', 'newq', { class: 'btn' })),
+      el('p', { class: 'muted small', text: 'Spelet sparas av sig självt var 20:e sekund och när appen stängs.' })),
+    slotsCard(),
     el('section', { class: 'card' }, el('h2', { text: 'Allmänt' }), el('div', { class: 'row-btns' }, el('span', { text: 'Språk' }), btn('Svenska / English', 'lang', { class: 'btn small' }))),
     helpCard(),
     dataCard(),
     el('section', { class: 'card' }, el('h2', { text: 'Alla mina appar' }), self.appsRows ? self.appsRows('Conquest-buddy') : null),
     el('section', { class: 'card' }, el('h2', { text: 'Om' }), el('p', { class: 'muted', text: 'Conquest buddy ' + (self.APP_VERSION || '') + '. Ett eget strategispel: egna folk, egen grafik som ritas i appen. Ingen data lämnar enheten.' })),
     el('div', { class: 'dlg-actions' }, btn('Stäng', 'close', { class: 'btn primary' }))];
+}
+const SIZE_NAME = { small: 'Liten', medium: 'Mellan', large: 'Stor' };
+const mmss = (t) => `${Math.floor(t / 60)} min`;
+// Tre sparplatser: den som spelas är markerad. Tryck Spela för att byta (spelet som pågår sparas först).
+function slotsCard() {
+  return el('section', { class: 'card' }, el('h2', { text: 'Sparade spel' }),
+    [0, 1, 2].map((i) => {
+      const s = i === S.set.slot && S.g ? { civ: S.g.civ[0], size: S.g.size, diff: S.g.diff, t: S.g.t, age: S.g.age[0], over: S.g.over } : slotInfo(i), on = i === S.set.slot;
+      return el('div', { class: 'slot' + (on ? ' on' : '') },
+        el('div', { class: 'slot-txt' }, el('b', { text: `Plats ${i + 1}` + (on ? ' · spelas nu' : '') }),
+          el('span', { class: 'muted small', text: s ? `${CIVS[s.civ].flag} ${CIVS[s.civ].name} · ${AGES[s.age].name} · ${SIZE_NAME[s.size]} karta · ${DIFF[s.diff].name} · ${mmss(s.t)}${s.over ? (s.over === 'won' ? ' · vunnet' : ' · förlorat') : ''}` : 'Tom' })),
+        on ? btn('Nytt spel', 'newq', { class: 'btn small' }) : btn(s ? 'Spela' : 'Nytt spel', 'slot', { class: 'btn small' + (s ? ' primary' : ''), 'data-v': i }));
+    }));
 }
 // Fördela folk: vikter per sort (0–10) och antal byggare. Visar hur många det blir och hur många som gör det nu.
 function alloc() {
@@ -45,14 +58,35 @@ function alloc() {
     el('p', { class: 'muted small', text: 'Bygga = högst så många byggare när något väntar på att byggas.' }),
     el('div', { class: 'chips' }, el('span', { class: 'muted', text: 'Snabbval' }),
       btn('Jämnt', 'preset', { class: 'chip', 'data-v': 'even' }), btn('Mat först', 'preset', { class: 'chip', 'data-v': 'food' }), btn('Bygga ut', 'preset', { class: 'chip', 'data-v': 'grow' })),
-    el('p', { class: 'muted small', text: `Tidsålder: ${ERA}` }),
+    el('p', { class: 'muted small', text: `Tidsålder: ${AGES[S.g.age[0]].name}` }),
     el('div', { class: 'dlg-actions' }, btn('Klar', 'close', { class: 'btn primary' }))];
 }
+// Nytt spel: land (åtta, med fördelar ur historien), kartans storlek och svårighet. Ersätter spelet på den valda platsen.
+const chip = (act, v, on, text, extra = {}) => el('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'data-act': act, 'data-v': v, 'aria-pressed': String(on), text, ...extra });
 function newq() {
-  return [el('h2', { text: 'Börja om?' }), el('p', { text: 'En ny karta skapas. Spelet du har nu försvinner (spara en backup först om du vill ha kvar det).' }),
-    el('div', { class: 'dlg-actions' }, btn('Avbryt', 'close', { class: 'btn' }), btn('Nytt spel', 'newok', { class: 'btn danger' }))];
+  const slot = S.newSlot ?? S.set.slot, c = CIVS[S.set.civ], has = slot === S.set.slot ? !!S.g : !!slotInfo(slot);
+  return [el('h2', { text: `Nytt spel – plats ${slot + 1}` }),
+    el('h3', { text: 'Land' }),
+    el('div', { class: 'civ-grid' }, CIV_IDS.map((id) => el('button', { type: 'button', class: 'civ' + (S.set.civ === id ? ' on' : ''), 'data-act': 'civ', 'data-v': id, 'aria-pressed': String(S.set.civ === id) },
+      el('span', { class: 'civ-flag', 'aria-hidden': 'true', text: CIVS[id].flag }), el('span', { text: CIVS[id].name })))),
+    el('div', { class: 'civ-info' }, el('b', { text: c.flag + ' ' + c.name }), el('span', { class: 'muted small', text: c.why }), el('ul', { class: 'help-list' }, c.perks.map((p) => el('li', { text: p })))),
+    el('h3', { text: 'Karta' }),
+    el('div', { class: 'chips' }, Object.keys(SIZES).map((k) => chip('size', k, S.set.size === k, SIZE_NAME[k]))),
+    el('h3', { text: 'Svårighet' }),
+    el('div', { class: 'chips' }, DIFF.map((d, i) => chip('diff', i, S.set.diff === i, d.name))),
+    el('p', { class: 'muted small', text: ['Motståndaren samlar långsammare och anfaller sent med små styrkor.', 'Motståndaren anfaller efter ungefär 8 minuter, sedan oftare och större.', 'Motståndaren samlar snabbare, anfaller tidigt och tar med kanoner.'][S.set.diff] }),
+    has ? el('p', { class: 'muted small', text: 'Spelet på den här platsen ersätts. Byt plats under Meny → Sparade spel om du vill ha kvar det.' }) : null,
+    el('div', { class: 'dlg-actions' }, btn('Avbryt', 'close', { class: 'btn' }), btn('Starta', 'newok', { class: 'btn primary' }))];
 }
-export const SHEETS = { menu, alloc, newq };
+// Spelet är slut: vunnet eller förlorat.
+function over() {
+  const won = S.g.over === 'won', foe = CIVS[S.g.civ[1]];
+  return [el('h2', { class: 'sheet-title', text: won ? '🏆 Seger!' : 'Förlust' }),
+    el('p', { text: won ? `Du har erövrat ${foe.name}s stadskärna efter ${mmss(S.g.t)}.` : `${foe.name} har tagit din stadskärna efter ${mmss(S.g.t)}.` }),
+    el('p', { class: 'muted small', text: `Svårighet: ${DIFF[S.g.diff].name}. Din tidsålder: ${AGES[S.g.age[0]].name}.` }),
+    el('div', { class: 'dlg-actions' }, btn('Se kartan', 'close', { class: 'btn' }), btn('Nytt spel', 'newq', { class: 'btn primary' }))];
+}
+export const SHEETS = { menu, alloc, newq, over };
 const PRESETS = { even: { food: 3, wood: 3, gold: 2, stone: 2 }, food: { food: 6, wood: 3, gold: 1, stone: 0 }, grow: { food: 3, wood: 6, gold: 1, stone: 1 } };
 export const ACTS = {
   ...DATA_ACTS,
@@ -61,6 +95,10 @@ export const ACTS = {
   lang: () => { if (self.I18N && self.I18N.ask) { try { localStorage.removeItem('cb.lang'); } catch { /* blockerad */ } self.I18N.ask(); } },
   weight: (t, c) => { const k = t.dataset.k, a = S.g.alloc; a[k] = Math.max(0, Math.min(10, a[k] + +t.dataset.d)); c.render(); },
   preset: (t, c) => { Object.assign(S.g.alloc, PRESETS[t.dataset.v]); c.render(); },
-  newq: (t, c) => { S.sheet2 = { kind: 'newq' }; c.render(); },
+  newq: (t, c) => { S.newSlot = null; S.sheet2 = { kind: 'newq' }; c.render(); },
   newok: (t, c) => c.newGame(),
+  civ: (t, c) => { S.set.civ = t.dataset.v; c.render(); },
+  size: (t, c) => { S.set.size = t.dataset.v; c.render(); },
+  diff: (t, c) => { S.set.diff = +t.dataset.v; c.render(); },
+  slot: (t, c) => c.openSlot(+t.dataset.v),
 };

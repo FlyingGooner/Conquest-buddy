@@ -1,33 +1,50 @@
 # Conquest buddy – manual
 
-An original strategy game in portrait mode: build a camp, gather resources and discover the map. Everything is saved on the device.
+An original strategy game in portrait mode: choose a country, lead your people through four ages and defend yourself against another people. Everything is saved on the device.
 
 ## Getting started
-- You start with a town centre, three villagers and a scout. The villagers gather on their own according to the allocation.
-- Tap **House** at the bottom. The house appears in the middle of the map: drag the map so it is in the right place (green = can be built) and tap **✓ Build**. The builders walk there on their own.
-- Tap the town centre and then **Villager** to train more. Hold the button for five at once, or turn on **All the time**.
+- Under **Menu → Saved games** there are three slots. **New game** lets you choose a country, the map size (small, medium, large) and the difficulty (easy, normal, hard).
+- You start with a town centre, three villagers and a scout. The villagers gather by themselves according to the allocation.
+- Tap **House** at the bottom. The house appears in the middle of the map: drag the map so it is in the right place (green = can be built) and tap **✓ Build**. The builders walk there by themselves.
+- Tap the town centre and then **Villager** to train more. Hold the button for five at once, or turn on **Villagers all the time**.
+
+## Countries
+- Eight countries with two advantages each, taken from history: Sweden (the mines, the infantry), England (the longbow, farming), France (the artillery, the knights), Russia (a large people, the forests), Spain (the silver, the pikemen), Mongolia (the riders of the steppe), China (the Great Wall, rice farming) and the Ottoman Empire (the great cannons).
+- The opponent gets another country.
+
+## Ages
+- **Camp → Village → Stronghold → Kingdom.** Tap the town centre and then the next age. It costs resources and takes a while.
+- Each age gives better tools (more gathering), stronger buildings and soldiers, and new buildings: Village gives towers, barracks and stables, Stronghold gives the foundry and cannons.
 
 ## Controls
-- **Drag with one finger** to move the map. **Pinch** to zoom. **🔍** switches between near and far.
-- **Tap a unit** to select it. **Double tap** selects all of the same kind on screen.
-- **Hold and drag** draws a selection box that selects several.
-- With units selected: tap a resource to gather, a building site to build, and the ground to walk there.
-- **Back** closes the top thing: the menu, building mode and last the selection.
+- **Drag with one finger** to move the map. **Pinch** to zoom.
+- **Tap a unit** to select it. **Double tap** selects all of the same kind on screen. **Hold and drag** draws a selection box.
+- With units selected: tap a resource to gather, a construction site to build, the ground to walk there and an enemy to attack.
+- **⏸** pauses. While the game is paused, **Paused** is shown in the middle of the map; tap it to continue.
+- **Back** closes the top layer: the menu, build mode and finally the selection.
 
 ## Allocating people
 - **⚖ Allocate** shows bars for food, wood, gold, stone and how many may build. The game moves one villager at a time to the nearest resource.
-- Villagers you have steered yourself do not follow the allocation until you tap **Back to allocation**.
+- Villagers you have steered yourself do not follow the allocation until you tap **To the allocation**.
 - **💤** shows how many are idle; tap to jump to the next one.
 
 ## Buildings
-- **House**: five more population.
-- **Mill**, **Sawmill** and **Mining camp**: villagers drop food, wood or gold and stone there instead of walking all the way home. Build them close to the resources.
-- The town centre accepts everything.
+- The buildings are in three tabs: **Economy**, **Defence** and **Army**. Anything that needs a later age is locked 🔒.
+- **House**: five more population. **Mill**, **Sawmill** and **Mining camp**: villagers drop food, wood or gold and stone there. The town centre accepts everything.
+- **Wall** and **Gate**: place one piece at a time (tap **✓ Build** for each piece, **✓ Done** when you are happy). Your people pass through gates, the enemy does not.
+- **Wall around the base** lays out a whole ring with a gate on each side, three tiles outside what you have built. The builders take it piece by piece.
+- **Towers** shoot arrows at enemies within six tiles. The town centre shoots too.
+
+## Battle
+- **Barracks**: spearmen (good against riders) and archers (shoot from a distance). **Stable**: riders (fast, good against archers) and scouts. **Foundry**: cannons (destroy buildings and walls).
+- **⚔** at the bottom selects all soldiers. **⚔ Attack** sends the selected ones to the nearest known enemy building; **🏰 Home** gathers them at the town centre.
+- Soldiers standing still fight enemies who come close by themselves. When the enemy attacks, an alarm with **Show** appears.
+- The game is won when the enemy town centre falls and lost if yours falls.
 
 ## Exploring
-- The map is covered by fog. What you have seen stays, but units are only visible where you can see right now.
-- Select the scout and tap **🧭 Explore**, and it looks for unknown land on its own.
-- Somewhere on the map lives another people. In this version they stand still; battle comes later.
+- The map is covered by fog. What you have seen stays, but units are only shown where you can see right now.
+- Select the scout and tap **🧭 Explore**, and it will look for unknown land by itself.
 
 ## Data
-- The game saves itself and when the app closes. Under **Menu → Data** you save an encrypted backup file and read it back.
+- The game saves itself and when the app closes. Under **Menu → Data** you save an encrypted backup file with all three slots and read it back.
+- When a new version is available, **Reload** is shown.
