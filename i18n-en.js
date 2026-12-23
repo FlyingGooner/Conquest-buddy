@@ -3,7 +3,8 @@
 I18N.setKey('cb.lang');
 I18N.add({
   // Toppraden och panelen
-  'Kartan': 'The map', 'Bekräfta': 'Confirm', 'Minikarta – tryck för att flytta dit': 'Minimap – tap to move there', 'Valt och åtgärder': 'Selection and actions', 'Appversion': 'App version',
+  'Kartan': 'The map', 'Bekräfta': 'Confirm',
+  'Det sparade spelet gick inte att läsa – ett nytt startas. Läs in en backup under Meny → Data.': 'The saved game could not be read – a new one is started. Read a backup under Menu → Data.', 'Minikarta – tryck för att flytta dit': 'Minimap – tap to move there', 'Valt och åtgärder': 'Selection and actions', 'Appversion': 'App version',
   'Befolkning': 'Population', 'Paus': 'Pause', 'Fortsätt': 'Resume', 'Meny': 'Menu', 'Avmarkera': 'Deselect', 'Lediga bybor': 'Idle villagers',
   'Till stadskärnan': 'To the town centre', 'Zooma': 'Zoom', '⚖ Fördela': '⚖ Allocate', '✕ Avbryt': '✕ Cancel', '✓ Bygg': '✓ Build',
   'Läger': 'Camp', 'Tryck på en bybo, eller välj ett bygge.': 'Tap a villager, or choose a building.',

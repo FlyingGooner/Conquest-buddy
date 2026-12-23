@@ -6,7 +6,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; width: 100%; background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
 body { display: flex; flex-direction: column; height: 100dvh; max-width: 560px; margin: 0 auto; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; }
 
@@ -15,7 +15,8 @@ button { font: inherit; color: inherit; }
 .brand-col { display: flex; flex-direction: column; line-height: 1.1; flex: 0 0 auto; }
 .brand { font-weight: 700; font-size: .8rem; letter-spacing: .02em; color: var(--primary); }
 .version { font-size: .65rem; color: var(--muted); }
-.hud { display: flex; align-items: center; gap: 4px; flex: 1; justify-content: flex-end; flex-wrap: nowrap; }
+.hud { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; justify-content: flex-end; flex-wrap: nowrap; }
+@media (max-width: 440px) { .brand-col { display: none; } .res { padding: 3px 5px; font-size: .78rem; } .hud { justify-content: space-between; } }
 .res { display: inline-flex; align-items: center; gap: 2px; padding: 3px 6px; border-radius: 999px; background: var(--surface2); font-size: .82rem; }
 .res b { font-variant-numeric: tabular-nums; font-weight: 600; }
 .res.full { outline: 1.5px solid var(--danger); }
@@ -53,7 +54,7 @@ main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 dialog { border: 0; border-radius: var(--r); padding: 18px; width: min(380px, calc(100vw - 24px)); background: var(--surface); color: var(--fg); }
 dialog::backdrop { background: rgba(0,0,0,.5); }
 dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
-.sheet { width: min(560px, 100vw); max-width: 100vw; margin: auto auto 0; border-radius: var(--r) var(--r) 0 0; padding: 0; max-height: 88dvh; }
+.sheet { width: 100%; max-width: min(560px, 100%); margin: auto auto 0; inset-inline: 0; border-radius: var(--r) var(--r) 0 0; padding: 0; max-height: 88dvh; }
 .sheet.small { width: min(380px, calc(100vw - 24px)); margin: auto; border-radius: var(--r); }
 .sheet-body { padding: 16px 14px calc(16px + var(--safe-b)); overflow-y: auto; max-height: 88dvh; }
 .sheet-title { margin: 0 0 10px; }
@@ -92,7 +93,7 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .lang-dialog button.on { border-color: var(--primary); }
 
 /* Fördela folk */
-.alloc-row { display: grid; grid-template-columns: 6.5em 40px 1fr 40px 4.2em; align-items: center; gap: 6px; margin: 6px 0; }
+.alloc-row { display: grid; grid-template-columns: 5.4em 40px minmax(0, 1fr) 40px 3.2em; align-items: center; gap: 6px; margin: 6px 0; }
 .alloc-name { white-space: nowrap; }
 .step { min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface2); font-size: 1.2rem; }
 .alloc-bar { height: 12px; border-radius: 6px; background: var(--bg); overflow: hidden; }
@@ -101,7 +102,7 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .alloc-bar i[data-w="4"] { width: 40%; } .alloc-bar i[data-w="5"] { width: 50%; } .alloc-bar i[data-w="6"] { width: 60%; }
 .alloc-bar i[data-w="7"] { width: 70%; } .alloc-bar i[data-w="8"] { width: 80%; } .alloc-bar i[data-w="9"] { width: 90%; }
 .alloc-bar i[data-w="10"] { width: 100%; }
-.alloc-n { font-variant-numeric: tabular-nums; text-align: right; font-size: .85rem; color: var(--muted); }
+.alloc-n { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; font-size: .85rem; color: var(--muted); }
 
 /* Snackbar */
 #snackbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(166px + var(--safe-b)); z-index: 60; display: flex; align-items: center; gap: 8px; width: min(540px, calc(100vw - 24px)); padding: 8px 8px 8px 14px; border-radius: 12px; background: #f1efe4; color: #1d2b1a; box-shadow: 0 6px 16px rgba(0,0,0,.4); font-size: .9rem; }

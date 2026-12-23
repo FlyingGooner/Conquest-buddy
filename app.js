@@ -382,8 +382,8 @@ function start() {
   document.getElementById('version').textContent = self.APP_VERSION || '';
   resize();
   initSprites(dpr);
-  S.g = loadGame();
-  initData({ render, persist, onImported });
+  initData({ render, persist, onImported });   // först: felrutan ska kunna nå Data (backup, radera)
+  try { S.g = loadGame(); } catch { S.g = null; snackbar('Det sparade spelet gick inte att läsa – ett nytt startas. Läs in en backup under Meny → Data.', null, null, 8000); }
   if (S.g) { goHome(); render(); setTimeout(maybeAskBackup, 3000); } else startNew();
   history.replaceState({ cb: 1, depth: 0 }, '');
   requestAnimationFrame(frame);

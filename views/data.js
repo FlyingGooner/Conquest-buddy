@@ -61,7 +61,7 @@ export async function saveBackup() {
 }
 
 /* ---------- Läsa in ---------- */
-let pending = null;
+let pending = null, pendingPwd = null;   // koden från en fil sparas först när importen bekräftas
 function importError(msg) { snackbar(msg, null, null, 6000); }
 export async function readBackup(input) {
   const file = input.files && input.files[0];
@@ -82,17 +82,18 @@ async function openImport(text) {
     const a = await self.Backup.askPassword('import', (p) => self.Backup.decrypt(text, p, SLUG, MAX_CHARS));
     if (!a) return;
     if (a.value && a.value.error) { importError(a.value.error); return; }
-    keep(a.pwd); startImport(a.value.text); return;
+    startImport(a.value.text, a.pwd); return;
   }
   const r = await self.Backup.openText(text, SLUG, MAX_CHARS);
   if (r.cancelled) return;
   if (r.error) { importError(r.error); return; }
   startImport(r.text);
 }
-function startImport(text) {
+function startImport(text, pwd = null) {
   const r = importText(text);
+  pendingPwd = null;
   if (r.error) { importError(r.error); return; }
-  pending = r.data;
+  pending = r.data; pendingPwd = pwd;
   const g = r.data.game;
   $('imp-sum').textContent = (g ? `Spelet: ${g.units.filter((u) => u.own === 0).length} enheter och ${g.bld.filter((b) => b.own === 0).length} byggnader.` : 'Inget spel i filen, bara inställningar.') + (r.exported ? ` Sparad ${r.exported}.` : '');
   $('import-dialog').showModal();
@@ -147,6 +148,7 @@ export function initData(ctx) {
     const before = { g: S.g, set: S.set };
     if (!saveGame(next.game) || !saveSettings(next.settings)) { snackbar('Kunde inte spara – lagringen är full. Inget ändrades.'); saveGame(before.g); saveSettings(before.set); return; }
     S.g = next.game; S.set = next.settings; onImported();
+    keep(pendingPwd); pendingPwd = null;
     snackbar('Backupen är inläst', 'Ångra', () => { S.g = before.g; S.set = before.set; saveGame(S.g); saveSettings(S.set); onImported(); }, 8000);
   });
   // Radera all data: alla cb.-nycklar (spelet, inställningarna, koden, språket) och inget annat.
