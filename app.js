@@ -1,6 +1,6 @@
 // app.js – Conquest buddy: start, spelloopen, pekstyrning (tryck, dra, håll + dra, nyp), panelen nedtill, ark och Bakåt.
 // Spellogiken ligger i game.js, ritningen i render.js, sparningen i store.js. Rendering av gränssnittet bara via el().
-import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize, MAX_FOES } from './game.js';
+import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize, MAX_FOES, wallLine } from './game.js';
 import { initSprites, draw, drawMini, miniToTile, iso, unIso } from './render.js';
 import { loadGame, saveGame, saveSettings } from './store.js';
 import { topLayer, layerDepth, closeTop } from './nav.js';
@@ -55,6 +55,10 @@ function ghost() {
   if (!S.build) return null;
   if (S.build.t === 'ring') { const box = ringBox(), plan = planRing(S.g, 0, box), cost = plan.reduce((n, p) => n + BT[p.t].cost.stone, 0); return { t: 'ring', box, plan, cost, ok: plan.length > 0 }; }
   const s = BT[S.build.t].size, [tx, ty] = toTile(view.w / 2, view.h / 2), x = Math.round(tx - s / 2), y = Math.round(ty - s / 2);
+  if (S.build.t === 'wall' && S.build.from) {   // mur från startpunkten till mitten av skärmen
+    const plan = wallLine(S.g, S.build.from, [x, y]), cost = plan.length * bldCost(S.g, 'wall').stone;
+    return { t: 'line', from: S.build.from, x, y, plan, cost, ok: plan.length > 0 && S.g.res.stone >= bldCost(S.g, 'wall').stone };
+  }
   return { t: S.build.t, x, y, ok: canPlace(S.g, S.build.t, x, y) && afford(S.g, bldCost(S.g, S.build.t)) };
 }
 
@@ -157,6 +161,16 @@ function renderPanel() {
     title = '🏯 Mur runt basen';
     info = gh.ok ? `Muren följer det du ser: zooma och dra kartan för att rama in. ${gh.plan.length} delar, ${gh.cost} sten (du har ${have}).` : 'Ingen fri mark att mura på här – dra eller zooma kartan.';
     tools = [btn('✕ Avbryt', 'back', { class: 'tool wide' }), btn('✓ Bygg mur', 'ringok', { class: 'tool wide primary', disabled: gh.ok ? null : true })];
+  } else if (S.build && S.build.t === 'wall') {
+    const gh = ghost(), have = Math.floor(g.res.stone);
+    title = 'Placera: Mur';
+    if (!S.build.from) {
+      info = 'Dra kartan till där muren ska börja och tryck Börja här.';
+      tools = [btn('✕ Avbryt', 'back', { class: 'tool wide' }), btn('📍 Börja här', 'wallfrom', { class: 'tool wide primary', disabled: inMap(gh.x, gh.y) && S.g.explored[gh.y * MAP_W + gh.x] ? null : true })];
+    } else {
+      info = gh.plan.length ? `Dra till slutet. ${gh.plan.length} bitar, ${gh.cost} sten (du har ${have}).` : 'Dra kartan till där muren ska sluta.';
+      tools = [btn('✓ Klar', 'back', { class: 'tool wide' }), btn('✓ Bygg', 'wallto', { class: 'tool wide primary', disabled: gh.ok ? null : true })];
+    }
   } else if (S.build) {
     const gh = ghost(), t = S.build.t;
     title = 'Placera: ' + BT[t].name; info = gh.ok ? (BT[t].size === 1 ? 'Dra kartan och tryck Bygg för varje bit. Klar när du är nöjd.' : 'Dra kartan så att huset hamnar rätt.') : afford(g, bldCost(g, t)) ? 'Går inte här – dra kartan till fri, utforskad mark.' : 'Inte tillräckligt med resurser.';
@@ -422,6 +436,14 @@ const ACTS = {
     if (BT[gh.t].size === 1 && afford(S.g, bldCost(S.g, gh.t))) { lastPanel = ''; needDraw = true; return; }   // mur och torn: bygg flera i rad
     S.build = null; render();
     snackbar(BT[gh.t].name + ' placerad – byggarna går dit');
+  },
+  wallfrom: () => { const gh = ghost(); if (!gh) return; S.build.from = [gh.x, gh.y]; lastPanel = ''; needDraw = true; if (navigator.vibrate) navigator.vibrate(12); },
+  wallto: () => {   // lägg ut hela sträckan (så långt stenen räcker); slutet blir nästa start
+    const gh = ghost(); if (!gh || gh.t !== 'line') return;
+    let n = 0; for (const p of gh.plan) { if (!afford(S.g, bldCost(S.g, 'wall'))) break; if (place(S.g, 'wall', p.x, p.y).ok) n++; }
+    if (navigator.vibrate) navigator.vibrate(12);
+    S.build.from = [gh.x, gh.y]; lastPanel = ''; needDraw = true;
+    snackbar(n === gh.plan.length ? `${n} bitar mur utlagda – dra vidare eller tryck Klar` : `${n} av ${gh.plan.length} bitar utlagda – stenen räckte inte`);
   },
   ring: () => {   // rama in: ringen följer zoomen tills du trycker Bygg mur
     const h = S.g.bld.find((b) => b.own === 0 && b.t === 'hall');

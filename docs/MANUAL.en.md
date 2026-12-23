@@ -37,7 +37,7 @@ An original strategy game in portrait mode: choose a country, lead your people t
 ## Buildings
 - The buildings are in three tabs: **Economy**, **Defence** and **Army**. Anything that needs a later age is locked 🔒.
 - **House**: five more population. **Mill**, **Sawmill** and **Mining camp**: villagers drop food, wood or gold and stone there. The town centre accepts everything.
-- **Wall** and **Gate**: place one piece at a time (tap **✓ Build** for each piece, **✓ Done** when you are happy). Your people pass through gates, the enemy does not.
+- **Wall**: drag the map to the starting point and tap **📍 Start here**, then drag to the end. The whole row is shown see-through with the number of pieces and the stone. Tap **✓ Build** to lay out the stretch, and the end becomes the next start; continue round corners or tap **✓ Done**. **Gates** are placed one at a time. Your people pass through gates, the enemy does not.
 - **Wall around the base** frames what you see on the screen: zoom out for a large wall, in for a small one, and drag the map to where it should go. The wall is shown see-through with the number of pieces and the stone. Tap **✓ Build wall** to lay out a ring with a gate on each side, and the builders take it piece by piece.
 - **Towers** shoot arrows at enemies within six tiles. The town centre shoots too.
 

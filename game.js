@@ -447,6 +447,16 @@ export function planRing(g, own = 0, box = null) {
   for (let y = y1 - 1; y > y0; y--) add(x0, y);
   return out;
 }
+// Mur mellan två punkter (0.5.1, "den bygger mellan punkterna man väljer"): rutorna på en rak linje, utan hörnluckor
+// (ett diagonalt steg släpper inte igenom någon, eftersom vägsökningen inte går genom hörn). Bara där det går att bygga.
+export function wallLine(g, a, b, own = 0) {
+  const out = [], n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(a[0] + (b[0] - a[0]) * (n ? i / n : 0)), y = Math.round(a[1] + (b[1] - a[1]) * (n ? i / n : 0));
+    if (canPlace(g, 'wall', x, y, own) && !out.some((p) => p.x === x && p.y === y)) out.push({ t: 'wall', x, y });
+  }
+  return out;
+}
 export function buildRing(g, own = 0, box = null) {
   const plan = planRing(g, own, box);
   let placed = 0;

@@ -37,7 +37,7 @@ Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom
 ## Byggnader
 - Byggena ligger i tre flikar: **Ekonomi**, **Försvar** och **Armé**. Det som kräver en senare ålder är låst 🔒.
 - **Hus**: fem fler i befolkningen. **Kvarn**, **Sågverk** och **Gruvläger**: byborna lämnar mat, trä eller guld och sten där. Stadskärnan tar emot allt.
-- **Mur** och **Port**: placera en bit i taget (tryck **✓ Bygg** för varje bit, **✓ Klar** när du är nöjd). Ditt folk går genom portar, fienden inte.
+- **Mur**: dra kartan till startpunkten och tryck **📍 Börja här**, dra sedan till slutet. Hela raden visas genomskinligt med antal bitar och sten. Tryck **✓ Bygg**, så läggs sträckan ut och slutet blir nästa start; fortsätt runt hörn eller tryck **✓ Klar**. **Port** placeras en i taget. Ditt folk går genom portar, fienden inte.
 - **Mur runt basen** ramar in det du ser på skärmen: zooma ut för en stor mur, in för en liten, och dra kartan dit den ska. Muren visas genomskinligt med antal delar och sten. Tryck **✓ Bygg mur** så läggs en ring med en port på varje sida ut, och byggarna tar den bit för bit.
 - **Torn** skjuter pilar på fiender inom sex rutor. Stadskärnan skjuter också.
 

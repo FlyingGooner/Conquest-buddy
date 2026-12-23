@@ -305,3 +305,22 @@ T.test('motståndarens mur stänger aldrig vägen till dig', () => {
   const h = g.bld.find((b) => b.own === 1 && b.t === 'hall');
   T.ok(reach(g, [h.x + 1, h.y + 4], [G2.START.p[0], G2.START.p[1] + 3], 1), 'ut genom egen port');
 });
+T.test('mur mellan två punkter: rak rad, diagonalt utan luckor', () => {
+  const g = newGame(11); g.explored.fill(1); g.res.stone = 1000;
+  let x = 0, y = 0;   // en fri yta 6 × 6 nära basen
+  find: for (let yy = 8; yy < MAP_H - 8; yy++) for (let xx = 2; xx < MAP_W - 8; xx++) {
+    let ok = true; for (let d = 0; d < 36 && ok; d++) ok = G2.canPlace(g, 'wall', xx + (d % 6), yy + Math.floor(d / 6));
+    if (ok) { x = xx; y = yy; break find; }
+  }
+  T.ok(x > 0, 'fri yta');
+  const row = G2.wallLine(g, [x, y], [x + 5, y]);
+  T.eq(row.length, 6, 'sex rutor i rad'); T.ok(row.every((p) => p.y === y), 'rak');
+  const diag = G2.wallLine(g, [x, y + 2], [x + 3, y + 5]);
+  T.eq(diag.length, 4);
+  for (const p of diag) { place(g, 'wall', p.x, p.y); }
+  for (const b of g.bld) if (b.t === 'wall') { b.prog = 1; b.hp = 100; }
+  G2.rebuildBlock(g);
+  // rakt över diagonalen (från ruta ovanför till ruta nedanför) går inte i ett steg
+  const path = findPath(g, x + 1.5, y + 2.5, { x: x, y: y + 3, w: 1, h: 1, onto: true }, 200);
+  T.ok(!path || path.length > 2, 'går inte genom hörnet');
+});

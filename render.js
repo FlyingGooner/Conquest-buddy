@@ -804,7 +804,11 @@ export function draw(ctx, g, cam, view, opt) {
     ctx.fillStyle = g.explored[i] ? 'rgba(8,10,14,.45)' : '#0d0f0c';
     diamondPath(ctx, sx(px), sy(py), tw + 1, th + 1); ctx.fill();
   }
-  if (ghost && ghost.t === 'ring') {   // muren som ska byggas: genomskinliga bitar och en ram
+  if (ghost && ghost.t === 'line') {   // mur mellan två punkter: genomskinliga bitar och en markering på start och slut
+    for (const p of ghost.plan) { const [px, py] = iso(p.x + 1, p.y + 1); ctx.globalAlpha = 0.6; blit(ctx, bsp('wall', 0, g.age[0]), sx(px), sy(py), z); }
+    ctx.globalAlpha = 1;
+    for (const [qx, qy, c] of [[ghost.from[0], ghost.from[1], '#e0a93a'], [ghost.x, ghost.y, ghost.ok ? '#5fe08a' : '#ff5a5a']]) { const [cx, cy] = iso(qx + 0.5, qy + 0.5); ctx.strokeStyle = c; ctx.lineWidth = 2; diamondPath(ctx, sx(cx), sy(cy), TW * z, TH * z); ctx.stroke(); }
+  } else if (ghost && ghost.t === 'ring') {   // muren som ska byggas: genomskinliga bitar och en ram
     for (const p of ghost.plan) { const [px, py] = iso(p.x + 1, p.y + 1); ctx.globalAlpha = 0.55; blit(ctx, bsp(p.t, 0, g.age[0]), sx(px), sy(py), z); }
     ctx.globalAlpha = 1;
     const b = ghost.box, c = [iso(b.x0, b.y0), iso(b.x1 + 1, b.y0), iso(b.x1 + 1, b.y1 + 1), iso(b.x0, b.y1 + 1)];
