@@ -2,9 +2,9 @@
 // Allt som läses in (localStorage eller backup-fil) går igenom validate(): okända fält tas bort, tal och listor kontrolleras,
 // prototyp-namn godtas aldrig. Kartans terräng sparas inte (den skapas av fröet); bara resursernas mängd, byggen och folk.
 // Ingen DOM; testas i Node (tools/tests/unit.test.js).
-import { MAP_W, MAP_H, BT, UT, KINDS, SIZES, DIFF, AGES, CIVS, CIV_IDS, MAPS, DENS, TECH, TECH_IDS, setSize, uMax, bMax, attach, rebuildBlock, updateVision } from './game.js';
+import { MAP_W, MAP_H, BT, UT, KINDS, SIZES, DIFF, AGES, CIVS, CIV_IDS, MAPS, DENS, TECH, TECH_IDS, MAX_FOES, genMap, setSize, uMax, bMax, attach, rebuildBlock, updateVision } from './game.js';
 
-export const APP = 'conquest-buddy', FORMAT = 1, MAX_CHARS = 8e6;   // FORMAT = kuvertet; spelet har egen version (v 1 eller 2)
+export const APP = 'conquest-buddy', FORMAT = 1, MAX_CHARS = 8e6;   // FORMAT = kuvertet; spelet har egen version (v 1, 2 eller 3)
 export const KEY = { game: 'cb.game', settings: 'cb.settings' };
 // Tre sparplatser (användaren 2026-12-23): plats 1 är den gamla nyckeln cb.game.
 export const SLOTS = ['cb.game', 'cb.game2', 'cb.game3'];
@@ -17,24 +17,26 @@ const pick = (v, list, d) => (typeof v === 'string' && !BAD.has(v) && list.inclu
 const UNIT_T = Object.keys(UT), TASKS = ['idle', 'move', 'gather', 'build', 'drop', 'explore', 'attack'];
 const MAX_ID = 1e7;
 
+let OWN = 1;   // högsta tillåtna ägare i spelet som läses (antal motståndare)
+const vOwn = (v) => (v === undefined ? 0 : Number.isInteger(v) && v >= 0 && v <= OWN ? v : -1);   // -1: okänd ägare, posten släpps
 function vUnit(u) {
   if (!isObj(u)) return null;
   const t = pick(u.t, UNIT_T, null), id = int(u.id, 1, MAX_ID, 0);
   if (!t || !id) return null;
-  const o = { id, t, own: u.own === 1 ? 1 : 0, x: num(u.x, 0.5, MAP_W - 0.5, 1), y: num(u.y, 0.5, MAP_H - 0.5, 1), task: pick(u.task, TASKS, 'idle'),
+  const o = { id, t, own: vOwn(u.own), x: num(u.x, 0.5, MAP_W - 0.5, 1), y: num(u.y, 0.5, MAP_H - 0.5, 1), task: pick(u.task, TASKS, 'idle'),
     path: [], carry: null, tgt: int(u.tgt, 0, MAX_ID, 0), job: pick(u.job, KINDS, null), man: u.man === true, hp: typeof u.hp === 'number' ? num(u.hp, 1, 1e4, 1) : null, cd: 0, raid: u.raid === true };
   if (isObj(u.carry) && KINDS.includes(u.carry.k)) o.carry = { k: u.carry.k, n: num(u.carry.n, 0, 10, 0) };
   if (o.task === 'move') o.task = 'idle';   // vägen sparas inte
-  return o;
+  return o.own < 0 ? null : o;
 }
 function vBld(b) {
   if (!isObj(b)) return null;
   const t = pick(b.t, Object.keys(BT), null), id = int(b.id, 1, MAX_ID, 0);
   if (!t || !id) return null;
-  const s = BT[t].size, o = { id, t, x: int(b.x, 0, MAP_W - s, 0), y: int(b.y, 0, MAP_H - s, 0), own: b.own === 1 ? 1 : 0, prog: num(b.prog, 0, 1, 0), hp: typeof b.hp === 'number' ? num(b.hp, 1, 1e5, 1) : null, cd: 0, q: [] };
+  const s = BT[t].size, o = { id, t, x: int(b.x, 0, MAP_W - s, 0), y: int(b.y, 0, MAP_H - s, 0), own: vOwn(b.own), prog: num(b.prog, 0, 1, 0), hp: typeof b.hp === 'number' ? num(b.hp, 1, 1e5, 1) : null, cd: 0, q: [] };
   const can = BT[t].trains || [];
   if (Array.isArray(b.q)) o.q = b.q.filter((x) => isObj(x) && (can.includes(x.t) || (x.t === 'age' && t === 'hall') || (x.t === 'tech' && typeof x.k === 'string' && TECH_IDS.includes(x.k) && TECH[x.k].at === t))).slice(0, 10).map((x) => (x.t === 'tech' ? { t: 'tech', k: x.k, left: num(x.left, 0, 120, 12) } : { t: x.t, left: num(x.left, 0, 120, 12) }));
-  return o;
+  return o.own < 0 ? null : o;
 }
 function vNode(n) {
   if (!Array.isArray(n) || n.length !== 5) return null;
@@ -46,22 +48,41 @@ function vNode(n) {
 // Version 1 (0.1–0.2) läses också: mellanstor karta, Normal, Läger, fullt liv.
 const vAlloc = (al, d) => { al = isObj(al) ? al : {}; return { food: int(al.food, 0, 10, d.food), wood: int(al.wood, 0, 10, d.wood), gold: int(al.gold, 0, 10, d.gold), stone: int(al.stone, 0, 10, d.stone), build: int(al.build, 0, 10, d.build) }; };
 const vRes = (r) => { r = isObj(r) ? r : {}; const o = {}; for (const k of KINDS) o[k] = num(r[k], 0, 1e7, 0); return o; };
+// Version 2 (0.3–0.4) har en motståndare (ai som objekt, met som sant/falskt); version 3 (0.5) har listor per motståndare.
+const vAi = (a, v, diff, i) => { a = isObj(a) ? a : {}; return { res: v === 1 ? { food: 200, wood: 200, gold: 100, stone: 150 } : vRes(a.res), alloc: vAlloc(a.alloc, { food: 5, wood: 4, gold: 2, stone: 1, build: 2 }),
+  next: num(a.next, 0, 1e7, DIFF[diff].first + i * 45), wave: int(a.wave, 1, 200, DIFF[diff].wave) }; };
+const vPt = (q) => (Array.isArray(q) && q.length === 2 ? [int(q[0], 0, MAP_W - 1), int(q[1], 0, MAP_H - 1)] : [0, 0]);
+// Folken: ditt först, sedan 1–3 olika motståndare (högst så många som kartan rymmer). Samma räkning i validate och slotInfo.
+function civList(civIn, size) {
+  const civ = [pick(civIn[0], CIV_IDS, 'se')];
+  for (const c of civIn.slice(1, 1 + (MAX_FOES[size] || 1))) { const k = pick(c, CIV_IDS, null); if (k && !civ.includes(k)) civ.push(k); }
+  if (civ.length < 2) civ.push(CIV_IDS.find((c) => c !== civ[0]));
+  return civ;
+}
 export function validate(p) {
-  if (!isObj(p) || (p.v !== 1 && p.v !== 2) || !Number.isInteger(p.seed)) return null;
+  if (!isObj(p) || ![1, 2, 3].includes(p.v) || !Number.isInteger(p.seed)) return null;
   const size = pick(p.size, Object.keys(SIZES), 'medium'), diff = [0, 1, 2].includes(p.diff) ? p.diff : 1;
   setSize(size);
-  const map = pick(p.map, Object.keys(MAPS), 'land'), dens = pick(p.dens, Object.keys(DENS), 'normal'), vTech = (a) => (Array.isArray(a) ? [...new Set(a.filter((k) => TECH_IDS.includes(k)))] : []), tech = Array.isArray(p.tech) ? p.tech : [];
-  const ai = isObj(p.ai) ? p.ai : {}, age = Array.isArray(p.age) ? p.age : [];
-  const civ = Array.isArray(p.civ) ? p.civ : [], mine = pick(civ[0], CIV_IDS, 'se'), foe = pick(civ[1], CIV_IDS.filter((c) => c !== mine), CIV_IDS.find((c) => c !== mine));
-  const g = { v: 2, seed: p.seed, size, map, dens, tech: [vTech(tech[0]), vTech(tech[1])], diff, civ: [mine, foe], t: num(p.t, 0, 1e7, 0), nid: 1, res: vRes(p.res), nodes: [], units: [], bld: [], enemy: [0, 0], met: p.met === true,
+  const map = pick(p.map, Object.keys(MAPS), 'land'), dens = pick(p.dens, Object.keys(DENS), 'normal'), vTech = (a) => (Array.isArray(a) ? [...new Set(a.filter((k) => typeof k === 'string' && TECH_IDS.includes(k)))] : []), tech = Array.isArray(p.tech) ? p.tech : [];
+  const age = Array.isArray(p.age) ? p.age : [], civIn = Array.isArray(p.civ) ? p.civ : [];
+  // Folken: ditt först, sedan 1–3 motståndare (olika folk, högst så många som kartan rymmer).
+  const civ = civList(civIn, size);
+  const nf = civ.length - 1; OWN = nf;
+  const aiIn = p.v === 3 && Array.isArray(p.ai) ? p.ai : [p.ai], metIn = p.v === 3 && Array.isArray(p.met) ? p.met : [p.met];
+  const enIn = p.v === 3 && Array.isArray(p.enemy) ? p.enemy : [p.enemy];
+  const g = { v: 3, seed: p.seed, size, map, dens, tech: civ.map((_, i) => vTech(tech[i])), diff, civ, t: num(p.t, 0, 1e7, 0), nid: 1, res: vRes(p.res), nodes: [], units: [], bld: [],
+    enemy: civ.slice(1).map((_, i) => vPt(enIn[i])), met: civ.slice(1).map((_, i) => metIn[i] === true),
     alloc: vAlloc(p.alloc, { food: 4, wood: 4, gold: 1, stone: 1, build: 2 }),
-    autoTrain: p.autoTrain === true, explored: new Uint8Array(MAP_W * MAP_H), ev: [],
-    age: [int(age[0], 0, AGES.length - 1, 0), int(age[1], 0, AGES.length - 1, 0)], over: pick(p.over, ['won', 'lost'], null), alarm: -99,
-    ai: { res: p.v === 1 ? { food: 200, wood: 200, gold: 100, stone: 150 } : vRes(ai.res), alloc: vAlloc(ai.alloc, { food: 5, wood: 4, gold: 2, stone: 1, build: 2 }),
-      next: num(ai.next, 0, 1e7, DIFF[diff].first), wave: int(ai.wave, 1, 200, DIFF[diff].wave) } };
-  if (Array.isArray(p.enemy) && p.enemy.length === 2) g.enemy = [int(p.enemy[0], 0, MAP_W - 1), int(p.enemy[1], 0, MAP_H - 1)];
+    autoTrain: p.autoTrain === true, dev: p.dev === true, explored: new Uint8Array(MAP_W * MAP_H), ev: [],
+    age: civ.map((_, i) => int(age[i], 0, AGES.length - 1, 0)), over: pick(p.over, ['won', 'lost'], null), alarm: -99,
+    ai: civ.slice(1).map((_, i) => vAi(aiIn[i], p.v, diff, i)) };
+  if (nf > 1 && p.v !== 3) return null;
   const seen = new Set(), uniq = (o) => { if (!o || seen.has(o.id)) return false; seen.add(o.id); return true; };
   g.nodes = (Array.isArray(p.nodes) ? p.nodes : []).slice(0, MAP_W * MAP_H).map(vNode).filter(uniq);
+  if (p.v !== 3) {   // spel från före 0.5: hugg upp stigarna genom skogen som nya kartor har (skog fick stänga in basen)
+    const cut = new Set(genMap(g.seed, g.map, g.dens, 1).cut);   // bara träden på stigarna
+    g.nodes = g.nodes.filter((n) => n.k !== 'wood' || !cut.has(n.y * MAP_W + n.x));
+  }
   g.bld = (Array.isArray(p.bld) ? p.bld : []).slice(0, 500).map(vBld).filter(uniq);
   g.units = (Array.isArray(p.units) ? p.units : []).slice(0, 400).map(vUnit).filter(uniq);
   if (!g.bld.some((b) => b.own === 0 && b.t === 'hall') && !g.units.some((u) => u.own === 0)) return null;   // inget kvar att spela med
@@ -81,8 +102,8 @@ export function validate(p) {
 }
 // Packar spelet för lagring: utan härledda rutnät och vägar.
 export function pack(g) {
-  return { v: 2, seed: g.seed, size: g.size, map: g.map, dens: g.dens, tech: g.tech, diff: g.diff, civ: g.civ, t: g.t, res: g.res, met: g.met, enemy: g.enemy, alloc: g.alloc, autoTrain: g.autoTrain,
-    age: g.age, over: g.over, ai: { res: g.ai.res, alloc: g.ai.alloc, next: g.ai.next, wave: g.ai.wave },
+  return { v: 3, seed: g.seed, size: g.size, map: g.map, dens: g.dens, tech: g.tech, diff: g.diff, civ: g.civ, t: g.t, res: g.res, met: g.met, enemy: g.enemy, alloc: g.alloc, autoTrain: g.autoTrain, dev: g.dev === true,
+    age: g.age, over: g.over, ai: g.ai.map((a) => ({ res: a.res, alloc: a.alloc, next: a.next, wave: a.wave })),
     nodes: g.nodes.filter((n) => n.amt > 0).map((n) => [n.id, n.k, n.x, n.y, Math.round(n.amt * 100) / 100]),
     bld: g.bld.map((b) => ({ id: b.id, t: b.t, x: b.x, y: b.y, own: b.own, prog: Math.round(b.prog * 1000) / 1000, hp: Math.round(b.hp * 10) / 10, q: b.q.map((x) => (x.t === 'tech' ? { t: 'tech', k: x.k, left: x.left } : { t: x.t, left: x.left })) })),
     units: g.units.map((u) => ({ id: u.id, t: u.t, own: u.own, x: Math.round(u.x * 100) / 100, y: Math.round(u.y * 100) / 100, hp: Math.round(u.hp * 10) / 10, task: u.task, tgt: u.tgt, job: u.job, man: u.man, raid: u.raid || false, carry: u.carry })),
@@ -90,12 +111,12 @@ export function pack(g) {
 }
 
 /* ---------- Inställningar ---------- */
-export const defaults = () => ({ grid: true, speed: 1, size: 'medium', map: 'land', dens: 'normal', diff: 1, civ: 'se', slot: 0, backup: { last: null, asked: null, remind: 'month' } });
+export const defaults = () => ({ grid: true, speed: 1, size: 'medium', map: 'land', dens: 'normal', foes: 1, diff: 1, civ: 'se', slot: 0, backup: { last: null, asked: null, remind: 'month' } });
 export function vSettings(s) {
   const d = defaults();
   if (!isObj(s)) return d;
   const b = isObj(s.backup) ? s.backup : {}, day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-  return { grid: s.grid !== false, speed: [0.5, 1, 2].includes(s.speed) ? s.speed : 1, size: pick(s.size, Object.keys(SIZES), 'medium'), map: pick(s.map, Object.keys(MAPS), 'land'), dens: pick(s.dens, Object.keys(DENS), 'normal'), diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, civ: pick(s.civ, CIV_IDS, 'se'), slot: [0, 1, 2].includes(s.slot) ? s.slot : 0, backup: { last: day(b.last), asked: day(b.asked), remind: pick(b.remind, ['week', 'month', 'off'], 'month') } };
+  return { grid: s.grid !== false, speed: [0.5, 1, 2].includes(s.speed) ? s.speed : 1, size: pick(s.size, Object.keys(SIZES), 'medium'), map: pick(s.map, Object.keys(MAPS), 'land'), dens: pick(s.dens, Object.keys(DENS), 'normal'), foes: [1, 2, 3].includes(s.foes) ? s.foes : 1, diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, civ: pick(s.civ, CIV_IDS, 'se'), slot: [0, 1, 2].includes(s.slot) ? s.slot : 0, backup: { last: day(b.last), asked: day(b.asked), remind: pick(b.remind, ['week', 'month', 'off'], 'month') } };
 }
 
 /* ---------- localStorage ---------- */
@@ -106,9 +127,9 @@ export function saveGame(g, slot = 0) { try { if (g) localStorage.setItem(slotKe
 // Kort sammanfattning av en sparplats utan att läsa in spelet (ändrar inte kartans storlek).
 export function slotInfo(slot) {
   const p = getJSON(slotKey(slot));
-  if (!isObj(p) || (p.v !== 1 && p.v !== 2)) return null;
+  if (!isObj(p) || ![1, 2, 3].includes(p.v)) return null;
   const civ = Array.isArray(p.civ) ? pick(p.civ[0], CIV_IDS, 'se') : 'se', age = Array.isArray(p.age) ? int(p.age[0], 0, AGES.length - 1, 0) : 0;
-  return { civ, map: pick(p.map, Object.keys(MAPS), 'land'), size: pick(p.size, Object.keys(SIZES), 'medium'), diff: [0, 1, 2].includes(p.diff) ? p.diff : 1, t: num(p.t, 0, 1e7, 0), age, over: pick(p.over, ['won', 'lost'], null) };
+  return { civ, map: pick(p.map, Object.keys(MAPS), 'land'), size: pick(p.size, Object.keys(SIZES), 'medium'), diff: [0, 1, 2].includes(p.diff) ? p.diff : 1, t: num(p.t, 0, 1e7, 0), age, dev: p.dev === true, foes: civList(Array.isArray(p.civ) ? p.civ : [], pick(p.size, Object.keys(SIZES), 'medium')).length - 1, over: pick(p.over, ['won', 'lost'], null) };
 }
 export const rawSlots = () => SLOTS.map((k) => { try { return localStorage.getItem(k); } catch { return null; } });
 export function restoreSlots(raw) { SLOTS.forEach((k, i) => { try { if (raw[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, raw[i]); } catch { /* full */ } }); }

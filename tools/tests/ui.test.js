@@ -8,7 +8,7 @@ T.test('start: version, resurser, panel med byggknappar, spelet sparat', async (
   T.ok(/\d+\.\d+\.\d+/.test(q('#version').textContent));
   T.ok(q('#hud .res'), 'resurser');
   T.ok(q('#panel [data-act=build][data-t=house]'), 'Hus');
-  T.ok(saved() && saved().v === 2, 'sparat');
+  T.ok(saved() && saved().v === 3, 'sparat');
 });
 T.test('bygga: Hus → spöke mitt på kartan → dra till fri mark → Bygg → byggarna går dit', async () => {
   const S = self.CB.S, g = S.g, wood = g.res.wood;

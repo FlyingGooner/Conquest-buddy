@@ -3,26 +3,27 @@
 Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom fyra tidsåldrar och försvara dig mot ett annat folk. Allt sparas på enheten.
 
 ## Kom igång
-- Under **Meny → Sparade spel** finns tre platser. **Nytt spel** låter dig välja land, kartans storlek (liten, mellan, stor), karttyp, utrymme och svårighet (lätt, normal, svår).
+- Under **Meny → Sparade spel** finns tre platser. **Nytt spel** låter dig välja land, kartans storlek (liten, mellan, stor), karttyp, utrymme, antal motståndare och svårighet (lätt, normal, svår).
+- **Testläge** under Nytt spel börjar mitt i en match: alla i Rike med alla uppgraderingar, färdiga baser och arméer, motståndarna bakom murar och hela kartan utforskad. Bra för att prova enheter och belägring.
 - Du börjar med en stadskärna, tre bybor och en spejare. Byborna samlar av sig själva enligt fördelningen.
 - Tryck på **Hus** nedtill. Huset visas mitt på kartan: dra kartan så att det hamnar rätt (grönt = går att bygga) och tryck **✓ Bygg**. Byggarna går dit av sig själva.
 - Tryck på stadskärnan och sedan **Bybo** för att träna fler. Håll på knappen för fem på en gång, eller slå på **Bybor hela tiden**.
 
 ## Länder
 - Åtta länder med två fördelar var, hämtade ur historien: Sverige (gruvorna, fotfolket), England (långbågen, jordbruket), Frankrike (artilleriet, riddarna), Ryssland (stort folk, skogarna), Spanien (silvret, pikenerarna), Mongoliet (stäppens ryttare), Kina (muren, risodlingen) och Osmanska riket (de stora kanonerna).
-- Motståndaren får ett annat land.
+- Motståndarna får andra länder. På mellan karta kan du välja upp till två motståndare, på stor upp till tre. De håller ihop mot dig och har egna färger: röd, lila och orange.
 
 ## Kartor
 - Fyra karttyper, alltid slumpade: **Fastland** (ängar, skog och några sjöar), **Skogsland** (täta skogar, smala gläntor), **Sjöland** (många sjöar med vadställen) och **Stäpp** (öppen slätt, lite skog, mer guld och sten).
 - **Utrymme** väljer hur stor gläntan runt baserna är: **Öppen** ger gott om plats att bygga, **Tät** är trång men lätt att försvara.
-- Det finns inga båtar än, så hela kartan går alltid att gå över.
+- Det finns inga båtar än, så hela kartan går alltid att gå över. Skogen stänger aldrig in en bas: det finns alltid stigar mellan baserna.
 
 ## Tidsåldrar
 - **Läger → Bygd → Fäste → Rike.** Tryck på stadskärnan och sedan på nästa ålder. Det kostar resurser och tar en stund.
 - Varje ålder ger bättre verktyg (mer insamling), starkare byggnader och soldater, och nya byggen: Bygd ger torn, kasern och stall, Fäste ger gjuteri och kanoner.
 
 ## Styra
-- **Dra med ett finger** flyttar kartan. **Nyp** zoomar.
+- **Dra med ett finger** flyttar kartan. **Nyp** zoomar. Tryck och dra på **minikartan** för att flytta dit; kartan följer fingret.
 - **Tryck på en enhet** för att välja den. **Dubbeltryck** väljer alla av samma sort som syns. **Håll kvar och dra** ritar en markeringsruta.
 - Med enheter valda: tryck på en resurs för att samla, på ett bygge för att bygga, på marken för att gå dit och på en fiende för att anfalla.
 - **⏸** pausar. När spelet är pausat står **Pausat** mitt på kartan; tryck där för att fortsätta.
@@ -37,21 +38,23 @@ Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom
 - Byggena ligger i tre flikar: **Ekonomi**, **Försvar** och **Armé**. Det som kräver en senare ålder är låst 🔒.
 - **Hus**: fem fler i befolkningen. **Kvarn**, **Sågverk** och **Gruvläger**: byborna lämnar mat, trä eller guld och sten där. Stadskärnan tar emot allt.
 - **Mur** och **Port**: placera en bit i taget (tryck **✓ Bygg** för varje bit, **✓ Klar** när du är nöjd). Ditt folk går genom portar, fienden inte.
-- **Mur runt basen** lägger ut en hel ring med en port på varje sida, tre rutor utanför det du byggt. Byggarna tar den bit för bit.
+- **Mur runt basen** ramar in det du ser på skärmen: zooma ut för en stor mur, in för en liten, och dra kartan dit den ska. Muren visas genomskinligt med antal delar och sten. Tryck **✓ Bygg mur** så läggs en ring med en port på varje sida ut, och byggarna tar den bit för bit.
 - **Torn** skjuter pilar på fiender inom sex rutor. Stadskärnan skjuter också.
 
 ## Uppgraderingar
 - Tryck på en färdig byggnad för att se dess uppgraderingar (📜). Varje uppgradering forskas en gång och gäller hela ditt folk.
 - Kvarn: Järnplog (mat +15 %). Sågverk: Bågsåg (trä +15 %). Gruvläger: Gruvlampor (guld och sten +15 %).
 - Stadskärna (Bygd): Handkärror (bybor bär 15) och Murbruk (murar, portar och torn +25 % liv).
-- Kasern: Härdat stål (+1 skada), Ringbrynja (Fäste, +20 % liv). Stall: Hästskor (+10 % fart), Hästrustning (Fäste, ryttare +20 % liv). Gjuteri: Finare krut (kanoner +1 räckvidd, +15 % skada).
+- Kasern: Härdat stål (+1 skada), Ringbrynja (Fäste, +20 % liv), Långa pikar (Rike, spjutmän +30 % liv och +2 skada). Stall: Hästskor (+10 % fart), Hästrustning (Fäste, ryttare +20 % liv). Gjuteri: Finare krut (kanoner +1 räckvidd, +15 % skada), Belägringskonst (Rike, kanoner och murbräckor +25 % mot byggnader).
 - Motståndaren forskar också, utom på Lätt.
 
 ## Strid
-- **Kasern**: spjutmän (bra mot ryttare) och bågskyttar (skjuter på håll). **Stall**: ryttare (snabba, bra mot bågskyttar) och spejare. **Gjuteri**: kanoner (förstör byggnader och murar).
+- **Kasern**: spjutmän (bra mot ryttare), bågskyttar (skjuter på håll), och från Fäste svärdsmän (starka i närstrid), armborstskyttar (bra mot riddare) och fältskärer (helar soldater i närheten och följer armén). I Rike: hakeskyttar (stor skada, långsam omladdning).
+- **Stall**: lätta ryttare (snabba och billiga, bra mot skyttar och bybor), riddare från Fäste (tunga, bra mot skyttar och kanoner) och spejare.
+- **Gjuteri** (Fäste): murbräckor (slår bara på byggnader, tål pilar och kulor) och kanoner (skjuter på håll, förstör byggnader och murar). Murar och portar faller långsamt för vanliga soldater: ta med murbräckor eller kanoner.
 - **⚔** nedtill väljer alla soldater. **⚔ Anfall** skickar de valda mot närmaste kända fiendebyggnad; **🏰 Hem** samlar dem vid stadskärnan.
 - Soldater som står still slåss själva mot fiender som kommer nära. När fienden anfaller kommer ett larm med **Visa**.
-- Spelet är vunnet när fiendens stadskärna faller och förlorat om din faller.
+- Spelet är vunnet när alla fienders stadskärnor har fallit och förlorat om din faller.
 
 ## Utforska
 - Kartan är täckt av dimma. Det du har sett blir kvar, men enheter syns bara där du ser just nu.

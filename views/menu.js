@@ -1,5 +1,5 @@
 // views/menu.js – arken: Meny (inställningar, hjälp, Data, Alla mina appar, Om), Fördela folk och Nytt spel?
-import { KINDS, targets, counts, AGES, CIVS, CIV_IDS, DIFF, SIZES, MAPS, MAP_IDS, DENS, DENS_IDS } from '../game.js';
+import { KINDS, targets, counts, AGES, CIVS, CIV_IDS, DIFF, SIZES, MAPS, MAP_IDS, DENS, DENS_IDS, MAX_FOES } from '../game.js';
 import { S, el, btn, ICON, KIND_NAME } from '../ui.js';
 import { saveSettings, slotInfo } from '../store.js';
 import { dataCard, ACTS as DATA_ACTS } from './data.js';
@@ -35,10 +35,10 @@ const mmss = (t) => `${Math.floor(t / 60)} min`;
 function slotsCard() {
   return el('section', { class: 'card' }, el('h2', { text: 'Sparade spel' }),
     [0, 1, 2].map((i) => {
-      const s = i === S.set.slot && S.g ? { civ: S.g.civ[0], map: S.g.map, size: S.g.size, diff: S.g.diff, t: S.g.t, age: S.g.age[0], over: S.g.over } : slotInfo(i), on = i === S.set.slot;
+      const s = i === S.set.slot && S.g ? { civ: S.g.civ[0], map: S.g.map, size: S.g.size, diff: S.g.diff, t: S.g.t, age: S.g.age[0], over: S.g.over, dev: S.g.dev, foes: S.g.civ.length - 1 } : slotInfo(i), on = i === S.set.slot;
       return el('div', { class: 'slot' + (on ? ' on' : '') },
         el('div', { class: 'slot-txt' }, el('b', { text: `Plats ${i + 1}` + (on ? ' · spelas nu' : '') }),
-          el('span', { class: 'muted small', text: s ? `${CIVS[s.civ].flag} ${CIVS[s.civ].name} · ${AGES[s.age].name} · ${SIZE_NAME[s.size]} karta · ${MAPS[s.map || 'land'].name} · ${DIFF[s.diff].name} · ${mmss(s.t)}${s.over ? (s.over === 'won' ? ' · vunnet' : ' · förlorat') : ''}` : 'Tom' })),
+          el('span', { class: 'muted small', text: s ? `${CIVS[s.civ].flag} ${CIVS[s.civ].name} · ${AGES[s.age].name} · ${SIZE_NAME[s.size]} karta · ${MAPS[s.map || 'land'].name} · ${DIFF[s.diff].name}${(s.foes || 1) > 1 ? ` · ${s.foes} motståndare` : ''}${s.dev ? ' · testläge' : ''} · ${mmss(s.t)}${s.over ? (s.over === 'won' ? ' · vunnet' : ' · förlorat') : ''}` : 'Tom' })),
         on ? btn('Nytt spel', 'newq', { class: 'btn small' }) : btn(s ? 'Spela' : 'Nytt spel', 'slot', { class: 'btn small' + (s ? ' primary' : ''), 'data-v': i }));
     }));
 }
@@ -91,17 +91,23 @@ function newq() {
     el('h3', { text: 'Utrymme' }),
     el('div', { class: 'chips' }, DENS_IDS.map((k) => chip('dens', k, (S.set.dens || 'normal') === k, DENS[k].name))),
     el('p', { class: 'muted small', text: { open: 'Stora gläntor runt baserna och glesare skog: gott om plats att bygga.', normal: 'Lagom plats runt basen.', tight: 'Små gläntor och täta skogar: trångt men lätt att försvara.' }[S.set.dens || 'normal'] }),
+    el('h3', { text: 'Motståndare' }),
+    el('div', { class: 'chips' }, [1, 2, 3].map((n) => chip('foes', n, Math.min(S.set.foes || 1, MAX_FOES[S.set.size]) === n, String(n), n > MAX_FOES[S.set.size] ? { disabled: true } : {}))),
+    el('p', { class: 'muted small', text: MAX_FOES[S.set.size] > 1 ? 'Motståndarna håller ihop mot dig. Du vinner när alla stadskärnor har fallit.' : 'Liten karta: en motståndare. Välj mellan eller stor karta för fler.' }),
     el('h3', { text: 'Svårighet' }),
     el('div', { class: 'chips' }, DIFF.map((d, i) => chip('diff', i, S.set.diff === i, d.name))),
     el('p', { class: 'muted small', text: ['Motståndaren samlar långsammare och anfaller sent med små styrkor.', 'Motståndaren anfaller efter ungefär 8 minuter, sedan oftare och större.', 'Motståndaren samlar snabbare, anfaller tidigt och tar med kanoner.'][S.set.diff] }),
+    el('h3', { text: 'Testläge' }),
+    sw('dev', S.dev, 'Börja mitt i en match'),
+    S.dev ? el('p', { class: 'muted small', text: 'Alla börjar i Rike med alla uppgraderingar, färdiga baser och arméer. Motståndarna står bakom murar och hela kartan är utforskad. För att prova enheter och belägring.' }) : null,
     has ? el('p', { class: 'muted small', text: 'Spelet på den här platsen ersätts. Byt plats under Meny → Sparade spel om du vill ha kvar det.' }) : null,
     el('div', { class: 'dlg-actions' }, btn('Avbryt', 'close', { class: 'btn' }), btn('Starta', 'newok', { class: 'btn primary' }))];
 }
 // Spelet är slut: vunnet eller förlorat.
 function over() {
-  const won = S.g.over === 'won', foe = CIVS[S.g.civ[1]];
+  const won = S.g.over === 'won', foes = S.g.civ.slice(1).map((c) => CIVS[c].name), one = foes.length === 1;
   return [el('h2', { class: 'sheet-title', text: won ? '🏆 Seger!' : 'Förlust' }),
-    el('p', { text: won ? `Du har erövrat ${foe.name}s stadskärna efter ${mmss(S.g.t)}.` : `${foe.name} har tagit din stadskärna efter ${mmss(S.g.t)}.` }),
+    el('p', { text: won ? (one ? `Du har erövrat ${foes[0]}s stadskärna efter ${mmss(S.g.t)}.` : `Du har erövrat alla ${foes.length} stadskärnor efter ${mmss(S.g.t)}.`) : (one ? `${foes[0]} har tagit din stadskärna efter ${mmss(S.g.t)}.` : `Fienden har tagit din stadskärna efter ${mmss(S.g.t)}.`) }),
     el('p', { class: 'muted small', text: `Svårighet: ${DIFF[S.g.diff].name}. Din tidsålder: ${AGES[S.g.age[0]].name}.` }),
     el('div', { class: 'dlg-actions' }, btn('Se kartan', 'close', { class: 'btn' }), btn('Nytt spel', 'newq', { class: 'btn primary' }))];
 }
@@ -120,6 +126,8 @@ export const ACTS = {
   size: (t, c) => { S.set.size = t.dataset.v; c.render(); },
   map: (t, c) => { S.set.map = t.dataset.v; c.render(); },
   dens: (t, c) => { S.set.dens = t.dataset.v; c.render(); },
+  foes: (t, c) => { S.set.foes = +t.dataset.v; c.render(); },
+  dev: (t, c) => { S.dev = t.checked; c.render(); },
   diff: (t, c) => { S.set.diff = +t.dataset.v; c.render(); },
   slot: (t, c) => c.openSlot(+t.dataset.v),
 };

@@ -1,11 +1,20 @@
 // Engelska texter för Conquest buddy. Nyckel = svensk källtext, exakt som den visas (utan kantblanksteg).
 // Mönster (regex) för texter med tal eller namn i. Saknas en text visas den svenska.
 I18N.setKey('cb.lang');
+const CB_CIV = { Sverige: 'Sweden', England: 'England', Frankrike: 'France', Ryssland: 'Russia', Spanien: 'Spain', Mongoliet: 'Mongolia', Kina: 'China', 'Osmanska riket': 'Ottoman Empire' };
 I18N.add({
   // Toppraden och panelen
   'högst': 'at most', 'Byggare': 'Builders', 'Samla': 'Gather', 'Andel av dem som samlar': 'Share of those gathering', 'Nu → mål': 'Now → goal', 'Mindre': 'Less', 'Mer': 'More',
   'Så många bygger när något väntar på att byggas. De tas först; resten samlar.': 'This many build when something is waiting to be built. They are taken first; the rest gather.',
   'Spelet flyttar en bybo i taget till närmaste resurs. Med få bybor avrundas målen, så en liten andel kan bli 0.': 'The game moves one villager at a time to the nearest resource. With few villagers the goals are rounded, so a small share can become 0.',
+  // 0.5.0: alla enheter, flera motståndare, testläge, mur som ramas in
+  'Lätt ryttare': 'Light rider', 'Riddare': 'Knight', 'Svärdsman': 'Swordsman', 'Armborstskytt': 'Crossbowman', 'Hakeskytt': 'Arquebusier', 'Fältskär': 'Field surgeon', 'Murbräcka': 'Battering ram',
+  'Långa pikar': 'Long pikes', 'Spjutmän +30 % liv och +2 skada': 'Spearmen +30 % health and +2 damage', 'Belägringskonst': 'Siegecraft', 'Kanoner och murbräckor +25 % mot byggnader': 'Cannons and battering rams +25 % against buildings',
+  'Riddare +15 % liv': 'Knights +15 % health', 'Motståndare': 'Opponents', 'Testläge': 'Test mode', 'Börja mitt i en match': 'Start in the middle of a match',
+  'Alla börjar i Rike med alla uppgraderingar, färdiga baser och arméer. Motståndarna står bakom murar och hela kartan är utforskad. För att prova enheter och belägring.': 'Everyone starts in the Kingdom age with all upgrades, finished bases and armies. The opponents are behind walls and the whole map is explored. For trying out units and sieges.',
+  'Motståndarna håller ihop mot dig. Du vinner när alla stadskärnor har fallit.': 'The opponents stand together against you. You win when every town centre has fallen.',
+  'Liten karta: en motståndare. Välj mellan eller stor karta för fler.': 'Small map: one opponent. Choose a medium or large map for more.',
+  '🏯 Mur runt basen': '🏯 Wall around the base', '✓ Bygg mur': '✓ Build wall', 'Ingen fri mark att mura på här – dra eller zooma kartan.': 'No free ground to wall here – drag or zoom the map.', 'Ingen plats för en mur här': 'No room for a wall here',
   // 0.4.0: teknikträd, karttyper, utrymme
   'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', 'Murbruk': 'Mortar', 'Härdat stål': 'Tempered steel',
   'Ringbrynja': 'Chain mail', 'Hästskor': 'Horseshoes', 'Hästrustning': 'Horse armour', 'Finare krut': 'Finer powder', 'Forskas…': 'Researching…',
@@ -22,7 +31,7 @@ I18N.add({
   'Bygd': 'Village', 'Fäste': 'Stronghold', 'Rike': 'Kingdom',
   'Spjutman': 'Spearman', 'Bågskytt': 'Archer', 'Ryttare': 'Rider', 'Kanon': 'Cannon', 'Bybo': 'Villager', 'Spejare': 'Scout',
   'Mur': 'Wall', 'Port': 'Gate', 'Torn': 'Tower', 'Kasern': 'Barracks', 'Stall': 'Stable', 'Gjuteri': 'Foundry', 'Stadskärna': 'Town centre',
-  'Ekonomi': 'Economy', 'Försvar': 'Defence', 'Armé': 'Army', 'Mur runt basen': 'Wall around the base',
+  'Ekonomi': 'Economy', 'Försvar': 'Defence', 'Armé': 'Army', 'Mur runt basen': 'Wall around the base', 'Muren är klar': 'The wall is finished',
   '⚔ Anfall': '⚔ Attack', '🏰 Hem': '🏰 Home', '✓ Klar': '✓ Done', 'Utvecklas…': 'Advancing…', '🔁 Bybor hela tiden': '🔁 Villagers all the time',
   'Alla soldater': 'All soldiers', 'Slåss': 'Fighting', 'Vaktar': 'On guard', 'Fiendens byggnad': 'Enemy building',
   'Ditt folk går igenom, fienden inte': 'Your people pass through, the enemy does not',
@@ -100,9 +109,16 @@ I18N.add({
   'Din egen kod är sparad. Spara en ny backup nu.': 'Your own code is saved. Save a new backup now.',
   '(den här)': '(this one)', 'Öppna': 'Open', 'Ladda ner (HTML)': 'Download (HTML)',
 }, [
+  [/^Muren följer det du ser: zooma och dra kartan för att rama in\. (\d+) delar, (\d+) sten \(du har (\d+)\)\.$/, 'The wall follows what you see: zoom and drag the map to frame it. $1 pieces, $2 stone (you have $3).'],
+  [/^Du har upptäckt (.+) i (.+)!$/, (m) => 'You have discovered ' + (CB_CIV[m[1]] || m[1]) + ' to the ' + ({ öster: 'east', nordost: 'northeast', norr: 'north', nordväst: 'northwest', väster: 'west', sydväst: 'southwest', söder: 'south', sydost: 'southeast' }[m[2]] || m[2]) + '!'],
+  [/^(.+) har fallit!$/, (m) => (CB_CIV[m[1]] || m[1]) + ' has fallen!'],
+  [/^(.+) har nått (Bygd|Fäste|Rike)$/, (m) => (CB_CIV[m[1]] || m[1]) + ' has reached the ' + { Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[2]] + ' age'],
+  [/^Du har erövrat alla (\d+) stadskärnor efter (.+)\.$/, 'You have conquered all $1 town centres after $2.'],
+  [/^Fienden har tagit din stadskärna efter (.+)\.$/, 'The enemy has taken your town centre after $1.'],
+  [/^(\S+) Testläge: din armé står vid basen\. Välj soldaterna med ⚔ och tryck Anfall\.$/, '$1 Test mode: your army is at the base. Select the soldiers with ⚔ and tap Attack.'],
   [/^Placera: (.+)$/, 'Place: $1'],
-  [/^Forskar: (.+?)(?: \((\d+) s\))?$/, (m) => 'Researching: ' + ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder' }[m[1]] || m[1]) + (m[2] ? ` (${m[2]} s)` : '')],
-  [/^(.+) är klar: (.+)$/, (m) => ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder' }[m[1]] || m[1]) + ' is finished: ' + m[2]],
+  [/^Forskar: (.+?)(?: \((\d+) s\))?$/, (m) => 'Researching: ' + ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder', 'Långa pikar': 'Long pikes', Belägringskonst: 'Siegecraft' }[m[1]] || m[1]) + (m[2] ? ` (${m[2]} s)` : '')],
+  [/^(.+) är klar: (.+)$/, (m) => ({ 'Järnplog': 'Iron plough', 'Bågsåg': 'Bow saw', 'Gruvlampor': 'Mine lamps', 'Handkärror': 'Handcarts', Murbruk: 'Mortar', 'Härdat stål': 'Tempered steel', Ringbrynja: 'Chain mail', Hästskor: 'Horseshoes', Hästrustning: 'Horse armour', 'Finare krut': 'Finer powder', 'Långa pikar': 'Long pikes', Belägringskonst: 'Siegecraft' }[m[1]] || m[1]) + ' is finished: ' + m[2]],
   [/^(\d+) bybor: (\d+) bygger, (\d+) samlar(?:, (\d+) lediga)?(?:, (\d+) styrs av dig)?\.$/, (m) => `${m[1]} villagers: ${m[2]} building, ${m[3]} gathering` + (m[4] ? `, ${m[4]} idle` : '') + (m[5] ? `, ${m[5]} steered by you` : '') + '.'],
   [/^högst (\d+)$/, 'at most $1'],
   [/^(.+) är klar$/, '$1 is finished'],
@@ -130,11 +146,11 @@ I18N.add({
   [/^(\d+) × (.+) i kö$/, '$1 × $2 queued'],
   [/^(\d+) soldater anfaller$/, '$1 soldiers attack'],
   [/^Muren är utlagd: (\d+) delar med portar – byggarna börjar$/, 'The wall is laid out: $1 pieces with gates – the builders are starting'],
-  [/^(\d+) av (\d+) delar utlagda – samla mer sten och tryck igen$/, '$1 of $2 pieces laid out – gather more stone and tap again'],
+  [/^(\d+) av (\d+) delar utlagda i en följd – samla mer sten och tryck igen, så fortsätter muren$/, '$1 of $2 pieces laid out in a row – gather more stone and tap again, and the wall continues'],
   [/^Nytt spel – plats (\d)$/, 'New game – slot $1'],
   [/^Plats (\d)( · spelas nu)?$/, (m) => 'Slot ' + m[1] + (m[2] ? ' · playing now' : '')],
   [/^Plats (\d): (.+)$/, 'Slot $1: $2'],
-  [/^(\S+) (.+) · (Läger|Bygd|Fäste|Rike) · (Liten|Mellan|Stor) karta · (?:(Fastland|Skogsland|Sjöland|Stäpp) · )?(Lätt|Normal|Svår) · (\d+) min(.*)$/, (m) => `${m[1]} ${m[2]} · ${{ Läger: 'Camp', Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[3]]} · ${{ Liten: 'small', Mellan: 'medium', Stor: 'large' }[m[4]]} map · ` + (m[5] ? { Fastland: 'Mainland', Skogsland: 'Woodland', Sjöland: 'Lakeland', Stäpp: 'Steppe' }[m[5]] + ' · ' : '') + `${{ Lätt: 'Easy', Normal: 'Normal', Svår: 'Hard' }[m[6]]} · ${m[7]} min` + m[8].replace('vunnet', 'won').replace('förlorat', 'lost')],
+  [/^(\S+) (.+) · (Läger|Bygd|Fäste|Rike) · (Liten|Mellan|Stor) karta · (?:(Fastland|Skogsland|Sjöland|Stäpp) · )?(Lätt|Normal|Svår)(?: · (\d) motståndare)?( · testläge)? · (\d+) min(.*)$/, (m) => `${m[1]} ${m[2]} · ${{ Läger: 'Camp', Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[3]]} · ${{ Liten: 'small', Mellan: 'medium', Stor: 'large' }[m[4]]} map · ` + (m[5] ? { Fastland: 'Mainland', Skogsland: 'Woodland', Sjöland: 'Lakeland', Stäpp: 'Steppe' }[m[5]] + ' · ' : '') + `${{ Lätt: 'Easy', Normal: 'Normal', Svår: 'Hard' }[m[6]]}` + (m[7] ? ` · ${m[7]} opponents` : '') + (m[8] ? ' · test mode' : '') + ` · ${m[9]} min` + m[10].replace('vunnet', 'won').replace('förlorat', 'lost')],
   [/^Du har erövrat (.+)s stadskärna efter (\d+) min\.$/, 'You have conquered the town centre of $1 after $2 min.'],
   [/^(.+) har tagit din stadskärna efter (\d+) min\.$/, '$1 has taken your town centre after $2 min.'],
   [/^Svårighet: (\S+)\. Din tidsålder: (\S+)\.$/, (m) => `Difficulty: ${{ Lätt: 'Easy', Normal: 'Normal', Svår: 'Hard' }[m[1]]}. Your age: ${{ Läger: 'Camp', Bygd: 'Village', Fäste: 'Stronghold', Rike: 'Kingdom' }[m[2]]}.`],

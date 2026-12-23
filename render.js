@@ -8,7 +8,7 @@ export const TW = 32, TH = 16;   // en ruta: 32 × 16 px vid zoom 1
 export const iso = (x, y) => [(x - y) * TW / 2, (x + y) * TH / 2];
 export const unIso = (px, py) => [(px / (TW / 2) + py / (TH / 2)) / 2, (py / (TH / 2) - px / (TW / 2)) / 2];
 
-const TEAM = ['#2f6fd6', '#c8402e'];
+const TEAM = ['#2f6fd6', '#c8402e', '#8e44ad', '#d98a1c'];   // du blå; motståndarna röd, lila, orange
 const SP = {};   // sprites: {c, ox, oy, ...} per namn; ox/oy = ankarpunkten i spritens enheter
 let SCALE = 2;
 
@@ -459,6 +459,26 @@ function person(team, frame, tool, gear = null) {   // gear: 'spear' | 'bow' = s
     x.fillStyle = shade(TEAM[team], -0.2); x.beginPath(); x.arc(cx, gy - 20, 2.8, Math.PI * 0.9, Math.PI * 2.1); x.fill(); poly(x, [[cx - 2.8, gy - 20], [cx - 3.6, gy - 17], [cx - 1.6, gy - 18.4]]); x.fill();
     x.fillStyle = '#6a4424'; poly(x, [[cx + 2.2, gy - 18], [cx + 4, gy - 18.8], [cx + 3.2, gy - 10.5], [cx + 1.8, gy - 10.2]]); x.fill();
     x.fillStyle = '#e8e0d0'; for (const k of [0, 1, 2]) x.fillRect(cx + 2.4 + k * 0.5, gy - 20.2 + k * 0.3, 0.35, 2);
+  } else if (gear === 'sword') {   // järnhatt med brätte och vapenrock i lagets färg
+    x.fillStyle = shade(TEAM[team], 0.1); poly(x, [[cx - 3.2, gy - 16.8], [cx + 3.2, gy - 16.8], [cx + 3, gy - 9], [cx - 3, gy - 9]]); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(cx - 0.5, gy - 16.4, 1, 6.6);
+    const hg = x.createLinearGradient(cx - 3.6, 0, cx + 3.6, 0); hg.addColorStop(0, '#e2e2e6'); hg.addColorStop(1, '#5e5e66');
+    x.fillStyle = hg; x.beginPath(); x.ellipse(cx, gy - 20.6, 4.2, 1.2, 0, 0, 7); x.fill(); x.beginPath(); x.arc(cx, gy - 20.8, 2.4, Math.PI, 0); x.fill();
+  } else if (gear === 'xbow') {   // vadderad mössa och läderväst
+    x.fillStyle = '#7a5a36'; poly(x, [[cx - 3.1, gy - 16.8], [cx + 3.1, gy - 16.8], [cx + 3.4, gy - 11.8], [cx - 3.4, gy - 11.8]]); x.fill();
+    x.strokeStyle = 'rgba(0,0,0,.3)'; x.lineWidth = 0.3; for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(cx - 3, gy - 15.6 + k * 1.4); x.lineTo(cx + 3, gy - 15.6 + k * 1.4); x.stroke(); }
+    x.fillStyle = '#8a6a44'; x.beginPath(); x.arc(cx, gy - 20.4, 2.7, Math.PI * 1.05, Math.PI * 1.95); x.fill(); x.fillRect(cx - 2.6, gy - 21, 5.2, 1.2);
+  } else if (gear === 'gun') {   // bredbrättad hatt med fjäder, kyrass
+    const kg = x.createLinearGradient(cx - 3, 0, cx + 3, 0); kg.addColorStop(0, '#cfcfd4'); kg.addColorStop(1, '#5a5a62');
+    x.fillStyle = kg; poly(x, [[cx - 3, gy - 16.8], [cx + 3, gy - 16.8], [cx + 2.6, gy - 12], [cx - 2.6, gy - 12]]); x.fill();
+    x.fillStyle = '#2a2420'; x.beginPath(); x.ellipse(cx, gy - 21.2, 4.4, 1.2, 0, 0, 7); x.fill(); x.fillRect(cx - 2.2, gy - 23.4, 4.4, 2.3);
+    x.fillStyle = shade(TEAM[team], 0.2); poly(x, [[cx - 1.6, gy - 23], [cx - 5, gy - 26], [cx - 2.4, gy - 22.4]]); x.fill();
+  } else if (gear === 'medic') {   // vitt förkläde, ljus mössa och väska på sidan
+    x.fillStyle = '#ece6d8'; poly(x, [[cx - 2.4, gy - 15.6], [cx + 2.4, gy - 15.6], [cx + 3, gy - 8], [cx - 3, gy - 8]]); x.fill();
+    x.fillStyle = '#6a4a2a'; poly(x, [[cx + 2.2, gy - 13], [cx + 5, gy - 13], [cx + 5, gy - 9.6], [cx + 2.2, gy - 9.6]]); x.fill();
+    x.strokeStyle = '#4a3018'; x.lineWidth = 0.4; x.beginPath(); x.moveTo(cx - 2, gy - 17); x.lineTo(cx + 3.6, gy - 13); x.stroke();
+    x.fillStyle = shade(TEAM[team], 0.45); x.fillRect(cx + 3, gy - 11.9, 1.2, 1.2);
+    x.fillStyle = '#ece6d8'; x.beginPath(); x.arc(cx, gy - 20.4, 2.7, Math.PI, 0); x.fill(); x.fillRect(cx - 2.7, gy - 20.8, 5.4, 1);
   } else { x.fillStyle = '#c9a25a'; x.beginPath(); x.ellipse(cx, gy - 21.3, 3.6, 1.1, 0, 0, 7); x.fill(); x.fillStyle = '#b08840'; x.beginPath(); x.ellipse(cx, gy - 22.4, 2.1, 1.4, 0, Math.PI, 0); x.fill(); x.fillRect(cx - 2.1, gy - 22.4, 4.2, 1); }
   x.fillStyle = '#2a1c10'; x.fillRect(cx + 0.9, gy - 19.9, 0.6, 0.6);
   // främre arm med verktyg
@@ -470,6 +490,43 @@ function person(team, frame, tool, gear = null) {   // gear: 'spear' | 'bow' = s
     const sg = x.createRadialGradient(cx - 3.6, gy - 13.4, 0.3, cx - 3, gy - 12.4, 3.6); sg.addColorStop(0, shade(TEAM[team], 0.35)); sg.addColorStop(1, shade(TEAM[team], -0.25));
     x.fillStyle = sg; x.beginPath(); x.ellipse(cx - 3, gy - 12.4, 2.7, 3.4, 0, 0, 7); x.fill(); x.strokeStyle = '#8a7040'; x.lineWidth = 0.5; x.stroke();
     x.fillStyle = '#d8c070'; x.beginPath(); x.arc(cx - 3, gy - 12.4, 0.8, 0, 7); x.fill();
+    return { c, ox: cx, oy: gy };
+  }
+  if (gear === 'sword') {   // svärd som höjs och hugger, drakformad sköld
+    const a = walk ? 0.25 : work ? -2.3 : -0.4;
+    x.save(); x.translate(cx - 2, gy - 13.5); x.rotate(a);
+    x.fillStyle = '#5a3a1e'; x.fillRect(-0.5, 0, 1, 2.2); x.fillStyle = '#c9a050'; x.fillRect(-1.6, 2, 3.2, 0.7);
+    const bl = x.createLinearGradient(-0.7, 0, 0.7, 0); bl.addColorStop(0, '#f0f0f4'); bl.addColorStop(1, '#8a8a92');
+    x.fillStyle = bl; poly(x, [[-0.6, 2.7], [0.6, 2.7], [0.5, 10.5], [0, 11.6], [-0.5, 10.5]]); x.fill(); x.restore();
+    const sg = x.createLinearGradient(cx - 6, 0, cx - 1, 0); sg.addColorStop(0, shade(TEAM[team], 0.35)); sg.addColorStop(1, shade(TEAM[team], -0.3));
+    x.fillStyle = sg; poly(x, [[cx - 5.8, gy - 16], [cx - 1.4, gy - 16], [cx - 1.6, gy - 11], [cx - 3.6, gy - 7.6], [cx - 5.6, gy - 11]]); x.fill();
+    x.strokeStyle = '#d8c070'; x.lineWidth = 0.5; x.stroke(); x.fillStyle = '#d8c070'; x.fillRect(cx - 3.9, gy - 15.4, 0.6, 6);
+    return { c, ox: cx, oy: gy };
+  }
+  if (gear === 'xbow') {   // armborst framför kroppen, siktar när den skjuter
+    const lift = walk ? 2.6 : 0, bx = cx - 5;
+    x.fillStyle = '#6a4424'; x.fillRect(bx, gy - 14.6 + lift, 7, 1.1);
+    x.strokeStyle = '#4a4a50'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(bx + 1, gy - 17.4 + lift); x.quadraticCurveTo(bx - 0.6, gy - 14 + lift, bx + 1, gy - 10.8 + lift); x.stroke();
+    x.strokeStyle = '#efe6d0'; x.lineWidth = 0.3; x.beginPath(); x.moveTo(bx + 1, gy - 17.4 + lift); x.lineTo(bx + (work ? 1.2 : 3.4), gy - 14 + lift); x.lineTo(bx + 1, gy - 10.8 + lift); x.stroke();
+    if (!work && !walk) { x.fillStyle = '#c8b89a'; x.fillRect(bx - 1.6, gy - 14.4, 4, 0.5); }
+    x.fillStyle = '#eec39a'; x.fillRect(bx + 4.6, gy - 14.4 + lift, 1.4, 1.5);
+    return { c, ox: cx, oy: gy };
+  }
+  if (gear === 'gun') {   // lång bössa; eld och rök när den skjuter
+    const a = walk ? -1.2 : -0.08;
+    x.save(); x.translate(cx + 1, gy - 14); x.rotate(Math.PI + a);
+    x.fillStyle = '#5a3a1e'; x.fillRect(-2, -0.8, 4, 1.8); x.fillStyle = '#3a3a40'; x.fillRect(2, -0.45, 9, 0.9);
+    if (work) { x.fillStyle = '#ffd45a'; poly(x, [[11, 0], [13.6, -1.4], [13, 0], [13.6, 1.4]]); x.fill(); x.fillStyle = 'rgba(230,230,225,.7)'; x.beginPath(); x.arc(14.6, -0.6, 1.6, 0, 7); x.fill(); }
+    x.restore();
+    x.fillStyle = '#eec39a'; x.fillRect(cx - 2.6, gy - 14.6, 1.4, 1.4);
+    return { c, ox: cx, oy: gy };
+  }
+  if (gear === 'medic') {   // böjer sig fram med ett förband när den helar
+    const a = walk ? 0.2 + sw * 0.12 : work ? -1.1 : 0.4;
+    x.save(); x.translate(cx - 2.6, gy - 16); x.rotate(a);
+    x.fillStyle = shade(col, 0.1); x.fillRect(-0.8, 0, 1.7, 4.6); x.fillStyle = skin; x.fillRect(-0.7, 4.4, 1.5, 1.6);
+    if (work) { x.fillStyle = '#f4f0e6'; x.fillRect(-1.2, 5.6, 2.4, 1.6); }
+    x.restore();
     return { c, ox: cx, oy: gy };
   }
   if (gear === 'bow') {   // båge framför kroppen, spänd när den skjuter
@@ -495,7 +552,7 @@ function person(team, frame, tool, gear = null) {   // gear: 'spear' | 'bow' = s
   if (tool === 'basket') { x.fillStyle = '#9a7040'; x.beginPath(); x.ellipse(cx - 3.5, gy - 10, 2.4, 1.7, 0, 0, 7); x.fill(); x.fillStyle = '#b01e3c'; for (const [bx, by] of [[-4.2, -11], [-3, -11.3], [-3.6, -10.4]]) { x.beginPath(); x.arc(cx + bx, gy + by, 0.6, 0, 7); x.fill(); } }
   return { c, ox: cx, oy: gy };
 }
-function rider(team, frame, knight = false) {
+function rider(team, frame, knight = false) {   // knight: true = riddare, 'light' = lätt ryttare
   const W = 30, H = 30, [c, x] = cv(W, H), col = TEAM[team], cx = 15, gy = 27, f = frame % 4, leg = [0, 1.6, 0, -1.6][f];
   x.fillStyle = 'rgba(10,20,5,.32)'; x.beginPath(); x.ellipse(cx + 1.5, gy, 9, 2.2, 0, 0, 7); x.fill();
   // häst: kropp, ben, hals, huvud, man och svans
@@ -513,7 +570,13 @@ function rider(team, frame, knight = false) {
   x.fillStyle = '#eec39a'; x.beginPath(); x.arc(cx + 0.2, gy - 23.2, 2.1, 0, 7); x.fill();
   x.fillStyle = shade(col, -0.35); x.beginPath(); x.arc(cx + 0.2, gy - 23.9, 2.3, Math.PI, 0); x.fill();
   x.strokeStyle = '#6a4a2a'; x.lineWidth = 0.6; x.beginPath(); x.moveTo(cx + 1.6, gy - 19); x.lineTo(cx + 9, gy - 17.4); x.stroke();   // tyglar
-  if (knight) {   // hjälm med plym, harnesk, lans och sköld; täcke i lagets färg ner över hästen
+  if (knight === 'light') {   // läderhuva, kastspjut och liten rund sköld
+    x.fillStyle = '#7a5a36'; x.beginPath(); x.arc(cx + 0.2, gy - 23.9, 2.4, Math.PI, 0); x.fill(); x.fillRect(cx - 2.1, gy - 24, 1, 3);
+    x.strokeStyle = '#6a4a2a'; x.lineWidth = 0.7; x.beginPath(); x.moveTo(cx - 1, gy - 26); x.lineTo(cx + 3.4, gy - 13); x.stroke();
+    x.fillStyle = '#d0d0d4'; poly(x, [[cx - 1, gy - 26], [cx - 0.2, gy - 23.8], [cx - 1.5, gy - 24.1]]); x.fill();
+    x.fillStyle = shade(col, 0.25); x.beginPath(); x.arc(cx - 3, gy - 16.6, 2.3, 0, 7); x.fill(); x.strokeStyle = '#8a7040'; x.lineWidth = 0.5; x.stroke();
+    x.fillStyle = '#d8c070'; x.beginPath(); x.arc(cx - 3, gy - 16.6, 0.6, 0, 7); x.fill();
+  } else if (knight) {   // hjälm med plym, harnesk, lans och sköld; täcke i lagets färg ner över hästen
     x.fillStyle = shade(col, -0.05); poly(x, [[cx - 7.5, gy - 13], [cx + 6, gy - 13], [cx + 6.5, gy - 7.5], [cx - 8, gy - 7.5]]); x.fill();
     x.fillStyle = 'rgba(255,255,255,.35)'; for (let k = 0; k < 4; k++) x.fillRect(cx - 6 + k * 3.4, gy - 8.6, 1.4, 1.1);
     const hg = x.createLinearGradient(cx - 2, 0, cx + 2.6, 0); hg.addColorStop(0, '#e4e4e8'); hg.addColorStop(1, '#707078');
@@ -526,6 +589,20 @@ function rider(team, frame, knight = false) {
     x.fillStyle = shade(col, 0.2); poly(x, [[cx - 4.6, gy - 19.6], [cx - 1.6, gy - 19.6], [cx - 1.8, gy - 15.2], [cx - 3.1, gy - 13.8], [cx - 4.4, gy - 15.2]]); x.fill();
     x.fillStyle = '#d8c070'; x.fillRect(cx - 3.4, gy - 18.6, 0.6, 3);
   }
+  return { c, ox: cx, oy: gy };
+}
+function ram(team, frame) {   // tak av plankor och hudar på fyra hjul; en stock med järnhuvud stöter fram (frame 1)
+  const W = 34, H = 26, [c, x] = cv(W, H), cx = 16, gy = 22, th = frame === 1 ? 2.6 : 0;
+  x.fillStyle = 'rgba(10,20,5,.32)'; x.beginPath(); x.ellipse(cx + 1, gy, 11, 2.8, 0, 0, 7); x.fill();
+  x.fillStyle = '#5c3e22'; x.fillRect(cx - 9, gy - 6, 18, 2.4);
+  x.fillStyle = '#6e4a28'; x.fillRect(cx - 3 + th, gy - 9.6, 15, 2.2); x.fillStyle = '#3a3a40'; poly(x, [[cx + 12 + th, gy - 10.2], [cx + 15 + th, gy - 9.6], [cx + 15 + th, gy - 7.8], [cx + 12 + th, gy - 7.2]]); x.fill();
+  const rg = x.createLinearGradient(0, gy - 19, 0, gy - 7); rg.addColorStop(0, '#9a7650'); rg.addColorStop(1, '#5a3c20');
+  x.fillStyle = rg; poly(x, [[cx - 10, gy - 6.4], [cx - 1, gy - 18.4], [cx + 1, gy - 18.4], [cx + 10, gy - 6.4]]); x.fill();
+  x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 0.4; for (let k = 1; k < 5; k++) { x.beginPath(); x.moveTo(cx - 10 + k * 2.2, gy - 6.4 - k * 2.4); x.lineTo(cx + 10 - k * 2.2, gy - 6.4 - k * 2.4); x.stroke(); }
+  x.fillStyle = 'rgba(200,170,120,.55)'; poly(x, [[cx - 6, gy - 11.6], [cx - 1, gy - 17.4], [cx + 2.4, gy - 16], [cx - 2.6, gy - 10.4]]); x.fill();   // hud
+  x.fillStyle = TEAM[team]; poly(x, [[cx, gy - 18.4], [cx, gy - 24], [cx + 4, gy - 22.8], [cx, gy - 21.6]]); x.fill();
+  x.strokeStyle = '#3b2716'; x.lineWidth = 0.5; x.beginPath(); x.moveTo(cx, gy - 18); x.lineTo(cx, gy - 24.2); x.stroke();
+  for (const wx of [cx - 6.5, cx - 2, cx + 2.5, cx + 7]) { x.fillStyle = '#3a2614'; x.beginPath(); x.arc(wx, gy - 2.2, 2.2, 0, 7); x.fill(); x.fillStyle = '#7a5532'; x.beginPath(); x.arc(wx, gy - 2.2, 1.3, 0, 7); x.fill(); }
   return { c, ox: cx, oy: gy };
 }
 function cannon(team, frame) {   // brons på en träkärra med två hjul; frame 1 = rekyl och rök
@@ -559,7 +636,10 @@ export function initSprites(dpr) {
   for (let i = 0; i < 6; i++) tree(i);
   rocks('gold', '#8a7a56', '#f2c641'); rocks('stone', '#9d988e', null);
   SP.site1 = site(1); SP.site2 = site(2); SP.site3 = site(3);
-  for (const own of [0, 1]) {
+  for (const own of [0, 1, 2, 3]) {
+    for (let f = 0; f < 4; f++) SP[`light${own}_${f}`] = rider(own, f, 'light');
+    for (const k of ['sword', 'xbow', 'gun', 'medic']) for (let f = 0; f < 6; f++) SP[`${k}${own}_${f}`] = person(own, f, 'none', k);
+    for (let f = 0; f < 2; f++) SP[`ram${own}_${f}`] = ram(own, f);
     for (const tool of TOOLS) for (let f = 0; f < 6; f++) SP[`vil${own}_${tool}_${f}`] = person(own, f, tool);
     for (let f = 0; f < 4; f++) { SP[`scout${own}_${f}`] = rider(own, f); SP[`rider${own}_${f}`] = rider(own, f, true); }
     for (const k of ['spear', 'bow']) for (let f = 0; f < 6; f++) SP[`${k}${own}_${f}`] = person(own, f, 'none', k);
@@ -670,16 +750,16 @@ export function draw(ctx, g, cam, view, opt) {
       const [px, py] = iso(o.x, o.y), flip = o.dir != null && Math.cos(o.dir) - Math.sin(o.dir) < 0;
       if (sel.has(o.id)) ring(ctx, sx(px), sy(py), z, '#fff');
       let sp;
-      if (o.t === 'scout' || o.t === 'rider') sp = SP[`${o.t}${o.own}_${o.moving ? Math.floor(t * 9 + o.id) % 4 : o.act ? Math.floor(t * 5 + o.id) % 2 * 2 + 1 : 0}`];
-      else if (o.t === 'cannon') sp = SP[`cannon${o.own}_${o.act && o.cd > UT.cannon.cd - 0.5 ? 1 : 0}`];
-      else if (o.t === 'spear' || o.t === 'bow') sp = SP[`${o.t}${o.own}_${o.moving ? Math.floor(t * 8 + o.id) % 4 : o.act ? 4 + (o.cd > UT[o.t].cd - 0.4 ? 1 : 0) : 0}`];
+      if (o.t === 'scout' || o.t === 'rider' || o.t === 'light') sp = SP[`${o.t}${o.own}_${o.moving ? Math.floor(t * 9 + o.id) % 4 : o.act ? Math.floor(t * 5 + o.id) % 2 * 2 + 1 : 0}`];
+      else if (o.t === 'cannon' || o.t === 'ram') sp = SP[`${o.t}${o.own}_${o.act && o.cd > UT[o.t].cd - 0.5 ? 1 : 0}`];
+      else if (o.t !== 'vil') sp = SP[`${o.t}${o.own}_${o.moving ? Math.floor(t * 8 + o.id) % 4 : o.act ? 4 + (o.cd > UT[o.t].cd - 0.4 ? 1 : 0) : 0}`];
       else {
         const tool = o.task === 'build' ? 'hammer' : o.job && (o.task === 'gather' || o.task === 'drop') ? TOOL_FOR[o.job] : 'none';
         const f = o.moving ? Math.floor(t * 8 + o.id) % 4 : o.act ? 4 + (Math.floor(t * 3.2 + o.id) % 2) : 0;
         sp = SP[`vil${o.own}_${tool}_${f}`];
       }
       blit(ctx, sp, sx(px), sy(py), z, flip);
-      if (o.hp < uMax(g, o)) hpBar(ctx, sx(px), sy(py) - (o.t === 'rider' || o.t === 'scout' ? 31 : o.t === 'cannon' ? 16 : 27) * z, z, o.hp / uMax(g, o), 12);
+      if (o.hp < uMax(g, o)) hpBar(ctx, sx(px), sy(py) - (o.t === 'rider' || o.t === 'scout' || o.t === 'light' ? 31 : o.t === 'cannon' ? 16 : o.t === 'ram' ? 26 : 27) * z, z, o.hp / uMax(g, o), 12);
       if (o.carry && o.carry.n > 0 && o.moving) { ctx.fillStyle = CARRY_COL[o.carry.k]; ctx.fillRect(sx(px) + (flip ? -5.5 : 2.5) * z, sy(py) - 16 * z, 3.4 * z, 3 * z); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(sx(px) + (flip ? -5.5 : 2.5) * z, sy(py) - 13.4 * z, 3.4 * z, 0.5 * z); }
     }
   }
@@ -693,7 +773,14 @@ export function draw(ctx, g, cam, view, opt) {
   for (const f of g.fx) {
     const p = (gt - f.t0) / f.dur; if (p < 0 || p > 1) continue;
     if (!vis(Math.floor(f.x0), Math.floor(f.y0)) && !(f.x1 != null && vis(Math.floor(f.x1), Math.floor(f.y1)))) continue;
-    if (f.k === 'arrow' || f.k === 'ball') {
+    if (f.k === 'gun') {   // kula: snabb rak linje och en rökpuff vid pipan
+      const [ax, ay] = iso(f.x0, f.y0), [bx, by] = iso(f.x1, f.y1), q = Math.min(1, p * 3);
+      ctx.strokeStyle = `rgba(255,230,150,${1 - p})`; ctx.lineWidth = Math.max(1, 0.6 * z); ctx.beginPath(); ctx.moveTo(sx(ax), sy(ay) - 10 * z); ctx.lineTo(sx(ax + (bx - ax) * q), sy(ay + (by - ay) * q) - 8 * z); ctx.stroke();
+      ctx.fillStyle = `rgba(220,220,215,${0.6 * (1 - p)})`; ctx.beginPath(); ctx.arc(sx(ax), sy(ay) - (11 + p * 6) * z, (1.5 + p * 3) * z, 0, 7); ctx.fill();
+    } else if (f.k === 'heal') {   // små ljusa gnistor som stiger
+      const [qx, qy] = iso(f.x0, f.y0);
+      ctx.globalAlpha = 1 - p; ctx.fillStyle = '#b8f5a0'; for (let k = 0; k < 3; k++) ctx.fillRect(sx(qx) + (k - 1) * 3 * z, sy(qy) - (14 + p * 10 + k * 2) * z, 1.4 * z, 1.4 * z); ctx.globalAlpha = 1;
+    } else if (f.k === 'arrow' || f.k === 'ball') {
       const wx = f.x0 + (f.x1 - f.x0) * p, wy = f.y0 + (f.y1 - f.y0) * p, [qx, qy] = iso(wx, wy), lift = (f.h * 10 + Math.sin(p * Math.PI) * (f.k === 'ball' ? 14 : 9)) * z;
       if (f.k === 'arrow') {
         const p2 = Math.max(0, p - 0.08), [rx, ry] = iso(f.x0 + (f.x1 - f.x0) * p2, f.y0 + (f.y1 - f.y0) * p2), lift2 = (f.h * 10 + Math.sin(p2 * Math.PI) * 9) * z;
@@ -717,7 +804,13 @@ export function draw(ctx, g, cam, view, opt) {
     ctx.fillStyle = g.explored[i] ? 'rgba(8,10,14,.45)' : '#0d0f0c';
     diamondPath(ctx, sx(px), sy(py), tw + 1, th + 1); ctx.fill();
   }
-  if (ghost) {
+  if (ghost && ghost.t === 'ring') {   // muren som ska byggas: genomskinliga bitar och en ram
+    for (const p of ghost.plan) { const [px, py] = iso(p.x + 1, p.y + 1); ctx.globalAlpha = 0.55; blit(ctx, bsp(p.t, 0, g.age[0]), sx(px), sy(py), z); }
+    ctx.globalAlpha = 1;
+    const b = ghost.box, c = [iso(b.x0, b.y0), iso(b.x1 + 1, b.y0), iso(b.x1 + 1, b.y1 + 1), iso(b.x0, b.y1 + 1)];
+    ctx.strokeStyle = ghost.ok ? '#5fe08a' : '#ff5a5a'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath();
+    c.forEach(([x, y], i) => (i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y)))); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+  } else if (ghost) {
     const s = BT[ghost.t].size, [px, py] = iso(ghost.x + s, ghost.y + s);
     ctx.globalAlpha = 0.6; blit(ctx, bsp(ghost.t, 0, g.age[0]), sx(px), sy(py), z); ctx.globalAlpha = 1;
     const [cx, cy] = iso(ghost.x + s / 2, ghost.y + s / 2);
@@ -753,7 +846,7 @@ export function drawMini(ctx, g, size, cam, view) {
     if (!g.vis[i]) col = shade(col, -0.45);
     const [px, py] = mx(x, y); ctx.fillStyle = col; ctx.fillRect(px, py, k * 2 + 0.5, k + 0.5);
   }
-  for (const u of g.units) if (u.own === 0 || g.vis[Math.floor(u.y) * MAP_W + Math.floor(u.x)]) { const [px, py] = mx(u.x, u.y); ctx.fillStyle = u.own ? '#ff7b6b' : '#fff'; ctx.fillRect(px - 1, py - 1, 2.5, 2.5); }
+  for (const u of g.units) if (u.own === 0 || g.vis[Math.floor(u.y) * MAP_W + Math.floor(u.x)]) { const [px, py] = mx(u.x, u.y); ctx.fillStyle = ['#fff', '#ff7b6b', '#d39bf0', '#ffc061'][u.own]; ctx.fillRect(px - 1, py - 1, 2.5, 2.5); }
   const corners = [[0, 0], [view.w, 0], [view.w, view.h], [0, view.h]].map(([a, b]) => unIso(cam.x + (a - view.w / 2) / cam.z, cam.y + (b - view.h / 2) / cam.z)).map(([x, y]) => mx(x, y));
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
 }

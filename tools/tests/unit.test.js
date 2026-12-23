@@ -81,8 +81,8 @@ T.test('fördelningen: summan blir exakt antalet bybor, byggare bara när något
 T.test('spejaren utforskar och hittar motståndaren', () => {
   const g = newGame(21), s = g.units.find((u) => u.t === 'scout');
   s.task = 'explore'; s.man = true;
-  for (let i = 0; i < 4000 && !g.met; i++) step(g);
-  T.ok(g.met, 'upptäckt');
+  for (let i = 0; i < 4000 && !g.met[0]; i++) step(g);
+  T.ok(g.met[0], 'upptäckt');
   T.ok(g.ev.some((e) => e.k === 'met'));
 });
 T.test('sikt: rutor nära byborna syns, långt borta okänt', () => {
@@ -233,4 +233,75 @@ T.test('teknik i kön sparas och läses in', () => {
   T.eq(back.bld.find((b) => b.t === 'hall' && b.own === 0).q[0].k, 'cart');
   const bad = pack(g); bad.bld[0].q = [{ t: 'tech', k: '__proto__', left: 3 }, { t: 'tech', k: 'steel', left: 3 }];
   T.eq(validate(JSON.parse(JSON.stringify(bad))).bld[0].q.length, 0, 'okänd eller fel byggnad släpps');
+});
+
+/* ---------- 0.5: enheter, flera motståndare, testläge, stigar, mur som ramas in ---------- */
+const reach = (g, a, b, own = 0) => {   // går det att gå från a till b (rutor)?
+  const W = MAP_W, seen = new Uint8Array(W * MAP_H), q = [a]; seen[a[1] * W + a[0]] = 1;
+  for (let h = 0; h < q.length; h++) { const [x, y] = q[h]; if (Math.abs(x - b[0]) <= 2 && Math.abs(y - b[1]) <= 2) return true; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (G2.passable(g, nx, ny, own) && !seen[ny * W + nx]) { seen[ny * W + nx] = 1; q.push([nx, ny]); } } }
+  return false;
+};
+T.test('flera motståndare: rätt antal folk, baser och sparning', () => {
+  const g = newGame(5, { size: 'large', foes: 3 });
+  T.eq(g.civ.length, 4); T.eq(new Set(g.civ).size, 4, 'olika länder'); T.eq(g.ai.length, 3); T.eq(g.met.length, 3);
+  for (let o = 1; o <= 3; o++) T.ok(g.bld.some((b) => b.own === o && b.t === 'hall'), 'stadskärna ' + o);
+  T.eq(newGame(5, { size: 'small', foes: 3 }).civ.length, 2, 'liten karta: en motståndare');
+  run(g, 60);
+  const back = validate(JSON.parse(JSON.stringify(pack(g))));
+  T.eq(back.civ.length, 4); T.eq(back.units.length, g.units.length); T.ok(back.units.some((u) => u.own === 3), 'ägare 3 behålls');
+});
+T.test('seger först när alla stadskärnor fallit', () => {
+  const g = newGame(6, { size: 'medium', foes: 2 });
+  g.bld.find((b) => b.own === 1 && b.t === 'hall').hp = 0; step(g);
+  T.eq(g.over, null, 'en kvar'); T.ok(g.ev.some((e) => e.k === 'fell' && e.own === 1));
+  g.bld.find((b) => b.own === 2 && b.t === 'hall').hp = 0; step(g);
+  T.eq(g.over, 'won');
+});
+T.test('gammalt spel (version 2, en motståndare) läses som version 3', () => {
+  const g = newGame(7), p = JSON.parse(JSON.stringify(pack(g)));
+  p.v = 2; p.ai = p.ai[0]; p.met = false; p.enemy = p.enemy[0];
+  const back = validate(p);
+  T.ok(back); T.eq(back.v, 3); T.eq(back.ai.length, 1); T.eq(back.met, [false]); T.eq(back.enemy.length, 1);
+});
+T.test('stigar: din bas når alla motståndare på alla karttyper', () => {
+  for (const map of G2.MAP_IDS) for (const dens of G2.DENS_IDS) for (const seed of [1, 77, 4242]) {
+    const g = newGame(seed, { size: 'large', foes: 3, map, dens });
+    for (let o = 1; o <= 3; o++) { const h = g.bld.find((b) => b.own === o && b.t === 'hall'); T.ok(reach(g, [G2.START.p[0], G2.START.p[1] + 3], [h.x + 1, h.y + 1]), `${map}/${dens}/${seed} → ${o}`); }
+  }
+});
+T.test('nya enheter: tränas i rätt byggnad, murbräckan slår bara byggnader, fältskären helar', () => {
+  const g = newGame(8, { dev: true });
+  g.units = g.units.filter((u) => !(u.own === 0 && u.t === 'spear'));   // plats i husen
+  const bar = g.bld.find((b) => b.own === 0 && b.t === 'barracks'), fou = g.bld.find((b) => b.own === 0 && b.t === 'foundry');
+  for (const t of ['sword', 'xbow', 'gun', 'medic']) T.eq(train(g, bar.id, t), 1, t);
+  T.eq(train(g, fou.id, 'ram'), 1); T.eq(train(g, bar.id, 'ram'), 0, 'inte i kasernen');
+  const ram = g.units.find((u) => u.t === 'ram' && u.own === 0), foe = g.units.find((u) => u.own === 1);
+  T.ok(!G2.canHit(ram, foe), 'murbräcka mot soldat'); T.ok(G2.canHit(ram, g.bld.find((b) => b.own === 1)), 'murbräcka mot byggnad');
+  const med = g.units.find((u) => u.t === 'medic' && u.own === 0), hurt = g.units.find((u) => u.t === 'sword' && u.own === 0);
+  hurt.x = med.x + 1; hurt.y = med.y; hurt.hp = 10; med.cd = 0;
+  run(g, 3); T.ok(hurt.hp > 10, 'helad');
+});
+T.test('testläge: Rike, alla uppgraderingar, baser och murar', () => {
+  const g = newGame(9, { size: 'medium', foes: 2, dev: true });
+  T.ok(g.dev); T.eq(g.age, [3, 3, 3]); T.eq(g.tech[0].length, G2.TECH_IDS.length);
+  for (const t of ['barracks', 'stable', 'foundry']) T.ok(g.bld.some((b) => b.own === 0 && b.t === t), t);
+  T.ok(g.bld.some((b) => b.own === 1 && b.t === 'wall' && b.prog >= 1), 'motståndaren bakom mur');
+  T.ok(validate(JSON.parse(JSON.stringify(pack(g)))).dev, 'sparas');
+});
+T.test('mur som ramas in: följer rutan, sammanhängande när stenen inte räcker', () => {
+  const g = newGame(10); g.explored.fill(1);
+  const h = g.bld.find((b) => b.own === 0 && b.t === 'hall'), box = { x0: h.x - 5, y0: h.y - 5, x1: h.x + 7, y1: h.y + 7 };
+  const plan = G2.planRing(g, 0, box);
+  T.ok(plan.length > 20); T.ok(plan.every((p) => p.x === box.x0 || p.x === box.x1 || p.y === box.y0 || p.y === box.y1), 'på ramen');
+  T.ok(G2.planRing(g, 0, { x0: h.x - 9, y0: h.y - 9, x1: h.x + 11, y1: h.y + 11 }).length > plan.length, 'större ram, fler bitar');
+  g.res.stone = 40;
+  const r = G2.buildRing(g, 0, box); T.ok(r.placed > 0 && r.placed < r.total);
+  const laid = plan.slice(0, r.placed); T.ok(laid.every((p) => g.blk[p.y * MAP_W + p.x] > 0), 'de första i ordningen');
+});
+T.test('motståndarens mur stänger aldrig vägen till dig', () => {
+  const g = newGame(77, { diff: 2 }); g.ai[0].res.stone = 5000; g.age[1] = 1;
+  G2.buildRing(g, 1);
+  for (const b of g.bld) if (b.own === 1 && b.prog < 1) { b.prog = 1; b.hp = G2.bMax(g, b); } G2.rebuildBlock(g);
+  const h = g.bld.find((b) => b.own === 1 && b.t === 'hall');
+  T.ok(reach(g, [h.x + 1, h.y + 4], [G2.START.p[0], G2.START.p[1] + 3], 1), 'ut genom egen port');
 });

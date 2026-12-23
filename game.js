@@ -13,6 +13,11 @@ export const MAPS = {
   steppe: { name: 'Stäpp', desc: 'Öppen slätt med lite skog men mer guld och sten.', lake: 0.84, sand: 0.8, forest: 0.74, rich: 1.6 },
 };
 export const MAP_IDS = Object.keys(MAPS);
+// Flera motståndare (0.5): 1 på liten karta, upp till 2 på mellan och 3 på stor. Motståndarna håller ihop mot spelaren.
+export const MAX_FOES = { small: 1, medium: 2, large: 3 };
+export const foeOf = (a, b) => (a === 0) !== (b === 0);
+export const owners = (g) => g.civ.length;
+const aiOf = (g, own) => g.ai[own - 1];
 // Hur tät kartan är (användaren: mer plats för basen): gläntan runt baserna, skog och vatten.
 export const DENS = { open: { name: 'Öppen', clear: 12, forest: 0.07, lake: 0.04 }, normal: { name: 'Normal', clear: 10, forest: 0.02, lake: 0.01 }, tight: { name: 'Tät', clear: 7, forest: -0.05, lake: -0.03 } };
 export const DENS_IDS = Object.keys(DENS);
@@ -42,10 +47,17 @@ export const UT = {
   scout:  { name: 'Spejare', hp: 60, atk: 3, rng: 1, cd: 1.5, spd: 3, sight: 7, cost: { food: 80 }, time: 20, from: 'stable', age: 1, bld: 0.2 },
   spear:  { name: 'Spjutman', hp: 50, atk: 5, rng: 1, cd: 1.4, spd: 1.4, sight: 5, cost: { food: 40, wood: 20 }, time: 14, from: 'barracks', age: 1, bld: 0.6, vs: { rider: 3, scout: 3 } },
   bow:    { name: 'Bågskytt', hp: 32, atk: 4, rng: 4.5, cd: 1.8, spd: 1.4, sight: 6, cost: { wood: 30, gold: 30 }, time: 16, from: 'barracks', age: 1, bld: 0.2, vs: { spear: 1.5 }, shot: 'arrow' },
-  rider:  { name: 'Ryttare', hp: 110, atk: 8, rng: 1, cd: 1.6, spd: 2.6, sight: 6, cost: { food: 70, gold: 60 }, time: 20, from: 'stable', age: 1, bld: 0.5, vs: { bow: 2, cannon: 2 } },
+  light:  { name: 'Lätt ryttare', hp: 70, atk: 6, rng: 1, cd: 1.3, spd: 3, sight: 6, cost: { food: 80 }, time: 16, from: 'stable', age: 1, bld: 0.3, vs: { bow: 2, xbow: 2, gun: 1.5, vil: 2, ram: 1.5, medic: 2 } },
+  rider:  { name: 'Riddare', hp: 130, atk: 10, rng: 1, cd: 1.6, spd: 2.5, sight: 6, cost: { food: 70, gold: 80 }, time: 22, from: 'stable', age: 2, bld: 0.5, vs: { bow: 2, xbow: 1.5, gun: 2, cannon: 2, ram: 1.5 } },
+  sword:  { name: 'Svärdsman', hp: 70, atk: 9, rng: 1, cd: 1.5, spd: 1.2, sight: 5, cost: { food: 60, gold: 25 }, time: 18, from: 'barracks', age: 2, bld: 1.2, vs: { spear: 1.5, vil: 1.5 } },
+  xbow:   { name: 'Armborstskytt', hp: 38, atk: 7, rng: 5, cd: 2.6, spd: 1.3, sight: 6, cost: { wood: 35, gold: 45 }, time: 20, from: 'barracks', age: 2, bld: 0.3, vs: { rider: 1.5, sword: 1.3 }, shot: 'arrow' },
+  gun:    { name: 'Hakeskytt', hp: 45, atk: 16, rng: 4, cd: 3.2, spd: 1.2, sight: 6, cost: { food: 50, gold: 70 }, time: 22, from: 'barracks', age: 3, bld: 0.6, vs: { rider: 1.5, sword: 1.2 }, shot: 'gun' },
+  medic:  { name: 'Fältskär', hp: 30, atk: 0, heal: 2.5, rng: 3, cd: 1, spd: 1.4, sight: 5, cost: { food: 60, gold: 40 }, time: 18, from: 'barracks', age: 2, bld: 0 },
   cannon: { name: 'Kanon', hp: 80, atk: 14, rng: 6, cd: 4, spd: 0.8, sight: 7, cost: { wood: 150, gold: 150 }, time: 30, from: 'foundry', age: 2, bld: 5, shot: 'ball' },
+  ram:    { name: 'Murbräcka', hp: 180, atk: 30, rng: 1, cd: 3, spd: 0.9, sight: 4, cost: { wood: 160, gold: 40 }, time: 24, from: 'foundry', age: 2, bld: 1, onlyBld: true, armor: 0.2 },
 };
-export const MILITARY = ['spear', 'bow', 'rider', 'cannon'];
+// Soldater (0.5: alla enheter, användaren 2026-12-23). Murbräckan slår bara på byggnader och tål pilar; fältskären helar.
+export const MILITARY = ['spear', 'bow', 'light', 'rider', 'sword', 'xbow', 'gun', 'medic', 'cannon', 'ram'];
 export const UNIT_COST = Object.fromEntries(Object.entries(UT).map(([k, v]) => [k, v.cost]));
 // Byggnader: storlek (rutor), kostnad, arbete (byggsekunder för en bybo), vad som lämnas av, befolkning, liv, ålder som krävs.
 export const BT = {
@@ -57,18 +69,18 @@ export const BT = {
   wall:     { size: 1, cost: { stone: 4 }, work: 4, drop: [], pop: 0, hp: 350, sight: 2, age: 0, name: 'Mur' },
   gate:     { size: 1, cost: { stone: 12 }, work: 8, drop: [], pop: 0, hp: 500, sight: 2, age: 0, name: 'Port' },
   tower:    { size: 1, cost: { wood: 25, stone: 75 }, work: 30, drop: [], pop: 0, hp: 500, sight: 7, atk: 6, rng: 6, cd: 2, age: 1, name: 'Torn' },
-  barracks: { size: 2, cost: { wood: 120 }, work: 30, drop: [], pop: 0, hp: 600, sight: 4, age: 1, trains: ['spear', 'bow'], name: 'Kasern' },
-  stable:   { size: 2, cost: { wood: 140 }, work: 30, drop: [], pop: 0, hp: 600, sight: 4, age: 1, trains: ['rider', 'scout'], name: 'Stall' },
-  foundry:  { size: 2, cost: { wood: 150, stone: 100 }, work: 40, drop: [], pop: 0, hp: 700, sight: 4, age: 2, trains: ['cannon'], name: 'Gjuteri' },
+  barracks: { size: 2, cost: { wood: 120 }, work: 30, drop: [], pop: 0, hp: 600, sight: 4, age: 1, trains: ['spear', 'bow', 'sword', 'xbow', 'gun', 'medic'], name: 'Kasern' },
+  stable:   { size: 2, cost: { wood: 140 }, work: 30, drop: [], pop: 0, hp: 600, sight: 4, age: 1, trains: ['light', 'rider', 'scout'], name: 'Stall' },
+  foundry:  { size: 2, cost: { wood: 150, stone: 100 }, work: 40, drop: [], pop: 0, hp: 700, sight: 4, age: 2, trains: ['ram', 'cannon'], name: 'Gjuteri' },
 };
 export const BUILD_TABS = { eco: ['house', 'mill', 'lumber', 'mine'], def: ['wall', 'gate', 'tower'], army: ['barracks', 'stable', 'foundry'] };
 export const BUILDABLE = [...BUILD_TABS.eco, ...BUILD_TABS.def, ...BUILD_TABS.army];
 export const NODE_AMT = { wood: 100, food: 125, gold: 300, stone: 250 };
 // Svårighetsgrader: motståndarens insamling, när första anfallet kommer, hur ofta, hur stort, hur långt den utvecklas.
 export const DIFF = [
-  { name: 'Lätt', gather: 0.75, first: 720, every: 300, wave: 3, grow: 1, vils: 10, maxAge: 1, mil: ['spear', 'bow'], towers: 1 },
-  { name: 'Normal', gather: 1, first: 480, every: 240, wave: 4, grow: 2, vils: 14, maxAge: 2, mil: ['spear', 'bow', 'rider'], towers: 2 },
-  { name: 'Svår', gather: 1.3, first: 330, every: 180, wave: 6, grow: 3, vils: 18, maxAge: 3, mil: ['spear', 'bow', 'rider', 'cannon'], towers: 3 },
+  { name: 'Lätt', gather: 0.75, first: 720, every: 300, wave: 3, grow: 1, vils: 10, maxAge: 1, mil: ['spear', 'bow', 'light'], towers: 1, walls: 0 },
+  { name: 'Normal', gather: 1, first: 480, every: 240, wave: 4, grow: 2, vils: 14, maxAge: 2, mil: ['spear', 'bow', 'light', 'rider', 'sword', 'xbow', 'ram'], towers: 2, walls: 480 },
+  { name: 'Svår', gather: 1.3, first: 330, every: 180, wave: 6, grow: 3, vils: 18, maxAge: 3, mil: ['spear', 'bow', 'light', 'rider', 'sword', 'xbow', 'gun', 'medic', 'ram', 'cannon'], towers: 3, walls: 330 },
 ];
 
 // Länder (användaren 2026-12-23): åtta folk med två fördelar var, hämtade ur historien. Egna siffror.
@@ -76,10 +88,10 @@ export const DIFF = [
 export const CIVS = {
   se: { name: 'Sverige', flag: '🇸🇪', why: 'Falu gruva och Gustav II Adolfs fotfolk', perks: ['Guld och sten +20 %', 'Spjutmän +20 % liv'], gather: { gold: 0.2, stone: 0.2 }, hp: { spear: 1.2 } },
   en: { name: 'England', flag: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}', why: 'Långbågen och jordbruket', perks: ['Bågskyttar +1 räckvidd och +1 skada', 'Mat +15 %'], gather: { food: 0.15 }, rng: { bow: 1 }, atkAdd: { bow: 1 } },
-  fr: { name: 'Frankrike', flag: '🇫🇷', why: 'Bröderna Bureaus artilleri och riddarna', perks: ['Kanoner 25 % billigare och +20 % skada', 'Ryttare +15 % liv'], cost: { cannon: 0.75 }, atk: { cannon: 1.2 }, hp: { rider: 1.15 } },
+  fr: { name: 'Frankrike', flag: '🇫🇷', why: 'Bröderna Bureaus artilleri och riddarna', perks: ['Kanoner 25 % billigare och +20 % skada', 'Riddare +15 % liv'], cost: { cannon: 0.75 }, atk: { cannon: 1.2 }, hp: { rider: 1.15 } },
   ru: { name: 'Ryssland', flag: '🇷🇺', why: 'Ett stort folk och oändliga skogar', perks: ['Bybor 20 % billigare', 'Trä +15 %'], cost: { vil: 0.8 }, gather: { wood: 0.15 } },
   es: { name: 'Spanien', flag: '🇪🇸', why: 'Silvret från Amerika och pikenerarna', perks: ['Guld +25 %', 'Spjutmän 20 % billigare'], gather: { gold: 0.25 }, cost: { spear: 0.8 } },
-  mn: { name: 'Mongoliet', flag: '🇲🇳', why: 'Stäppens ryttare', perks: ['Ryttare +20 % fart och +15 % skada', 'Alla ser 1 ruta längre'], spd: { rider: 1.2, scout: 1.2 }, atk: { rider: 1.15 }, sight: 1 },
+  mn: { name: 'Mongoliet', flag: '🇲🇳', why: 'Stäppens ryttare', perks: ['Ryttare +20 % fart och +15 % skada', 'Alla ser 1 ruta längre'], spd: { rider: 1.2, light: 1.2, scout: 1.2 }, atk: { rider: 1.15, light: 1.15 }, sight: 1 },
   cn: { name: 'Kina', flag: '🇨🇳', why: 'Muren och risodlingen', perks: ['Murar, portar och torn 25 % billigare och +40 % liv', 'Mat +15 %'], cost: { wall: 0.75, gate: 0.75, tower: 0.75 }, hp: { wall: 1.4, gate: 1.4, tower: 1.4 }, gather: { food: 0.15 } },
   tr: { name: 'Osmanska riket', flag: '🌙', why: 'De stora kanonerna vid Konstantinopel 1453', perks: ['Kanoner tränas 30 % snabbare och +20 % liv', 'Guld +10 %'], time: { cannon: 0.7 }, hp: { cannon: 1.2 }, gather: { gold: 0.1 } },
 };
@@ -94,8 +106,10 @@ export const TECH = {
   mortar: { name: 'Murbruk', at: 'hall', age: 1, cost: { wood: 100, stone: 150 }, time: 30, desc: 'Murar, portar och torn +25 % liv', hp: { wall: 1.25, gate: 1.25, tower: 1.25 } },
   steel:  { name: 'Härdat stål', at: 'barracks', age: 1, cost: { food: 120, gold: 80 }, time: 30, desc: 'Spjutmän och bågskyttar +1 skada', atkAdd: { spear: 1, bow: 1 } },
   mail:   { name: 'Ringbrynja', at: 'barracks', age: 2, cost: { food: 150, gold: 120 }, time: 40, desc: 'Spjutmän och bågskyttar +20 % liv', hp: { spear: 1.2, bow: 1.2 } },
-  shoe:   { name: 'Hästskor', at: 'stable', age: 1, cost: { food: 150, gold: 50 }, time: 30, desc: 'Ryttare och spejare +10 % fart', spd: { rider: 1.1, scout: 1.1 } },
-  armor:  { name: 'Hästrustning', at: 'stable', age: 2, cost: { food: 200, gold: 150 }, time: 40, desc: 'Ryttare +20 % liv', hp: { rider: 1.2 } },
+  shoe:   { name: 'Hästskor', at: 'stable', age: 1, cost: { food: 150, gold: 50 }, time: 30, desc: 'Ryttare och spejare +10 % fart', spd: { rider: 1.1, light: 1.1, scout: 1.1 } },
+  armor:  { name: 'Hästrustning', at: 'stable', age: 2, cost: { food: 200, gold: 150 }, time: 40, desc: 'Ryttare +20 % liv', hp: { rider: 1.2, light: 1.2 } },
+  pike:   { name: 'Långa pikar', at: 'barracks', age: 3, cost: { food: 200, wood: 150 }, time: 45, desc: 'Spjutmän +30 % liv och +2 skada', hp: { spear: 1.3 }, atkAdd: { spear: 2 } },
+  bombard: { name: 'Belägringskonst', at: 'foundry', age: 3, cost: { wood: 250, gold: 200 }, time: 50, desc: 'Kanoner och murbräckor +25 % mot byggnader', bldMul: { cannon: 1.25, ram: 1.25 } },
   powder: { name: 'Finare krut', at: 'foundry', age: 2, cost: { wood: 200, gold: 200 }, time: 45, desc: 'Kanoner +1 räckvidd och +15 % skada', rng: { cannon: 1 }, atk: { cannon: 1.15 } },
 };
 export const TECH_IDS = Object.keys(TECH);
@@ -134,20 +148,24 @@ function noise(r, cell) {
   };
 }
 // Terräng och resurser från fröet och den storlek som gäller (setSize). Samma frö och storlek ger alltid samma karta.
-export function genMap(seed, type = 'land', dens = 'normal') {
+export function genMap(seed, type = 'land', dens = 'normal', foes = 1) {
   const M = MAPS[type] || MAPS.land, Dn = DENS[dens] || DENS.normal, r = rng(seed), ter = new Uint8Array(MAP_W * MAP_H), wood = new Uint8Array(MAP_W * MAP_H);
   const lake = noise(r, 9), forest = noise(r, 6), detail = noise(r, 3);
-  const enemy = [8 + Math.floor(r() * (MAP_W - 16)), 7 + Math.floor(r() * 4)];
-  const near = (x, y, p, d) => Math.hypot(x - p[0], y - p[1]) < d;
+  const j = () => Math.floor(r() * 5) - 2;
+  const spots = foes <= 1 ? [[8 + Math.floor(r() * (MAP_W - 16)), 7 + Math.floor(r() * 4)]]
+    : foes === 2 ? [[Math.round(MAP_W * 0.25) + j(), 8 + j()], [Math.round(MAP_W * 0.75) + j(), 8 + j()]]
+    : [[Math.round(MAP_W * 0.2) + j(), 9 + j()], [Math.round(MAP_W * 0.8) + j(), 9 + j()], [Math.round(MAP_W * 0.5) + j(), Math.round(MAP_H * 0.4) + j()]];
+  const enemy = spots[0];
+  const near = (x, y, p, d) => Math.hypot(x - p[0], y - p[1]) < d, nearAny = (x, y, d) => spots.some((p) => near(x, y, p, d));
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const i = idx(x, y), l = lake(x, y) * 0.8 + detail(x, y) * 0.2;
-    const clear = near(x, y, START.p, Dn.clear) || near(x, y, enemy, Dn.clear);
+    const clear = near(x, y, START.p, Dn.clear) || nearAny(x, y, Dn.clear);
     if (!clear && l > M.lake + Dn.lake) ter[i] = WATER;
     else if (!clear && l > M.sand + Dn.lake) ter[i] = SAND;
     if (ter[i] !== WATER && !clear && forest(x, y) * 0.75 + detail(x, y) * 0.25 > M.forest + Dn.forest) wood[i] = 1;
     if (x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1) { if (ter[i] !== WATER) wood[i] = 1; }
   }
-  connect(ter, START.p, enemy);
+  for (const p of spots) connect(ter, START.p, p);
   const nodes = [], used = new Uint8Array(MAP_W * MAP_H);
   let nid = 1;
   const free = (x, y) => inMap(x, y) && ter[idx(x, y)] !== WATER && !used[idx(x, y)] && !wood[idx(x, y)];
@@ -167,8 +185,8 @@ export function genMap(seed, type = 'land', dens = 'normal') {
     }
     return [Math.round(p[0] + Math.cos(dir) * dmin), Math.round(p[1] + Math.sin(dir) * dmin)];
   };
-  for (const [p, flip] of [[START.p, 1], [enemy, -1]]) {   // rättvis start: samma sak nära båda baserna
-    const up = -Math.PI / 2 * flip;
+  for (const p of [START.p, ...spots]) {   // rättvis start: samma sak nära alla baser, vänt mot kartans mitt
+    const up = Math.atan2(MAP_H / 2 - p[1], MAP_W / 2 - p[0]) + (p === START.p ? 0 : 0);
     let c = ring(p, 5, 6, up + 1.2); cluster('food', c[0], c[1], 6);
     c = ring(p, 8, 10, up - 1.4); cluster('gold', c[0], c[1], 5);
     c = ring(p, 8, 10, up + 2.4); cluster('stone', c[0], c[1], 4);
@@ -179,7 +197,55 @@ export function genMap(seed, type = 'land', dens = 'normal') {
   for (let i = 0; i < extra; i++) { const x = 4 + Math.floor(r() * (MAP_W - 8)), y = 16 + Math.floor(r() * (MAP_H - 32)); cluster(i % 2 ? 'stone' : 'gold', x, y, 6); }
   for (let i = 0; i < extra; i++) { const x = 4 + Math.floor(r() * (MAP_W - 8)), y = 14 + Math.floor(r() * (MAP_H - 28)); cluster('food', x, y, 5); }
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (wood[idx(x, y)] && !used[idx(x, y)] && ter[idx(x, y)] !== WATER) { used[idx(x, y)] = 1; nodes.push({ id: nid++, k: 'wood', x, y, amt: NODE_AMT.wood }); }
-  return { ter, nodes, enemy };
+  const open = openWays(ter, nodes, spots);
+  return { ter, nodes: open.nodes, cut: open.cut, enemy: spots };
+}
+// Stigar genom skogen (0.5): skog och resurser får aldrig stänga in en bas. Billigaste vägen (fällda träd kostar 1,
+// guld, sten och bär 4, vatten går inte) huggs upp två rutor bred från din bas till varje motståndare och till varje
+// större gläntа som annars inte nås.
+function openWays(ter, nodes, spots) {
+  const N = MAP_W * MAP_H, at = new Int32Array(N).fill(-1), gone = new Uint8Array(nodes.length);
+  nodes.forEach((n, i) => { at[idx(n.x, n.y)] = i; });
+  const cost = (i) => (ter[i] === WATER ? -1 : at[i] < 0 || gone[at[i]] ? 0 : nodes[at[i]].k === 'wood' ? 1 : 4);
+  const s0 = idx(START.p[0], START.p[1]);
+  const run = () => {   // Dijkstra med hinkar (kostnaderna är små heltal)
+    const dist = new Int32Array(N).fill(1e9), prev = new Int32Array(N).fill(-1), B = [[s0]];
+    dist[s0] = 0;
+    for (let d = 0; d < B.length; d++) for (const i of B[d] || []) {
+      if (dist[i] !== d) continue;
+      const x = i % MAP_W, y = (i / MAP_W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy; if (!inMap(nx, ny)) continue;
+        const ni = idx(nx, ny), c = cost(ni); if (c < 0) continue;
+        const nd = d + c; if (nd < dist[ni]) { dist[ni] = nd; prev[ni] = i; (B[nd] || (B[nd] = [])).push(ni); }
+      }
+    }
+    return { dist, prev };
+  };
+  const cut = (i) => { if (at[i] >= 0) gone[at[i]] = 1; };
+  const carve = (P, goal) => {
+    for (let i = goal; i >= 0 && i !== s0; i = P.prev[i]) {
+      if (cost(i) > 0 || (P.prev[i] >= 0 && cost(P.prev[i]) > 0)) {   // bredda till två rutor där det huggs
+        cut(i); const x = i % MAP_W, y = (i / MAP_W) | 0, j = P.prev[i];
+        const side = j >= 0 && Math.abs(j - i) === 1 ? [x, y + 1] : [x + 1, y];
+        if (inMap(side[0], side[1]) && side[0] < MAP_W - 1 && side[1] < MAP_H - 1 && ter[idx(side[0], side[1])] !== WATER && at[idx(side[0], side[1])] >= 0 && nodes[at[idx(side[0], side[1])]].k === 'wood') cut(idx(side[0], side[1]));
+      }
+    }
+  };
+  let P = run();
+  for (const p of spots) { const gi = idx(p[0], p[1]); if (P.dist[gi] > 0 && P.dist[gi] < 1e9) { carve(P, gi); P = run(); } }
+  for (let tries = 0; tries < 40; tries++) {   // gläntor (minst 6 rutor) som bara nås genom att hugga
+    const seen = new Uint8Array(N); let goal = -1;
+    for (let i = 0; i < N && goal < 0; i++) {
+      if (seen[i] || cost(i) !== 0 || P.dist[i] === 0 || P.dist[i] >= 1e9) continue;
+      const q = [i]; seen[i] = 1;
+      for (let h = 0; h < q.length; h++) { const x = q[h] % MAP_W, y = (q[h] / MAP_W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (!inMap(nx, ny)) continue; const ni = idx(nx, ny); if (!seen[ni] && cost(ni) === 0) { seen[ni] = 1; q.push(ni); } } }
+      if (q.length >= 6) goal = q.reduce((b, j) => (P.dist[j] < P.dist[b] ? j : b), q[0]);
+    }
+    if (goal < 0) break;
+    carve(P, goal); P = run();
+  }
+  return { nodes: nodes.filter((_, i) => !gone[i]), cut: nodes.filter((n, i) => gone[i] && n.k === 'wood').map((n) => idx(n.x, n.y)) };
 }
 // Vadställen: först en sandväg mellan baserna, sedan från varje landbit som inte nås rakt mot den närmaste som nås.
 function connect(ter, a, b) {
@@ -217,32 +283,65 @@ function reach(ter, a, b) {
 /* ---------- Nytt spel ---------- */
 // opt: {size: 'small'|'medium'|'large', diff: 0|1|2}
 export function newGame(seed = (Date.now() % 2147483647) | 0, opt = {}) {
-  const size = Object.hasOwn(SIZES, opt.size) ? opt.size : 'medium', diff = [0, 1, 2].includes(opt.diff) ? opt.diff : 1, map = Object.hasOwn(MAPS, opt.map) ? opt.map : 'land', dens = Object.hasOwn(DENS, opt.dens) ? opt.dens : 'normal';
-  const mine = Object.hasOwn(CIVS, opt.civ) ? opt.civ : 'se', others = CIV_IDS.filter((c) => c !== mine), foe = others[Math.abs(seed) % others.length];
+  const size = Object.hasOwn(SIZES, opt.size) ? opt.size : 'medium', diff = [0, 1, 2].includes(opt.diff) ? opt.diff : 1, map = Object.hasOwn(MAPS, opt.map) ? opt.map : 'land', dens = Object.hasOwn(DENS, opt.dens) ? opt.dens : 'normal', nf = Math.max(1, Math.min(MAX_FOES[size] || 1, Number.isInteger(opt.foes) ? opt.foes : 1));
+  const mine = Object.hasOwn(CIVS, opt.civ) ? opt.civ : 'se', others = CIV_IDS.filter((c) => c !== mine), foes = [];
+  for (let i = 0; i < nf; i++) foes.push(others.splice((Math.abs(seed) + i * 3) % others.length, 1)[0]);
   setSize(size);
-  const m = genMap(seed, map, dens), D = DIFF[diff];
-  const g = { v: 2, seed, size, map, dens, diff, civ: [mine, foe], tech: [[], []], t: 0, nid: 1, res: { food: 200, wood: 200, gold: 100, stone: 150 },
-    nodes: m.nodes, units: [], bld: [], enemy: m.enemy, met: false, alloc: { food: 4, wood: 4, gold: 1, stone: 1, build: 2 },
-    autoTrain: false, explored: new Uint8Array(MAP_W * MAP_H), ev: [], age: [0, 0], over: null, alarm: -99,
-    ai: { res: { food: 200, wood: 200, gold: 100, stone: 150 }, alloc: { food: 5, wood: 4, gold: 2, stone: 1, build: 2 }, next: D.first, wave: D.wave } };
+  const m = genMap(seed, map, dens, nf), D = DIFF[diff];
+  const g = { v: 3, seed, size, map, dens, diff, civ: [mine, ...foes], tech: [[], ...foes.map(() => [])], t: 0, nid: 1, res: { food: 200, wood: 200, gold: 100, stone: 150 },
+    nodes: m.nodes, units: [], bld: [], enemy: m.enemy, met: foes.map(() => false), alloc: { food: 4, wood: 4, gold: 1, stone: 1, build: 2 },
+    autoTrain: false, explored: new Uint8Array(MAP_W * MAP_H), ev: [], age: [0, ...foes.map(() => 0)], over: null, alarm: -99,
+    ai: foes.map((_, i) => ({ res: { food: 200, wood: 200, gold: 100, stone: 150 }, alloc: { food: 5, wood: 4, gold: 2, stone: 1, build: 2 }, next: D.first + i * 45, wave: D.wave })) };
   g.nid = Math.max(...m.nodes.map((n) => n.id), 0) + 1;
   attach(g, m.ter);
   const [px, py] = START.p;
   addBld(g, 'hall', px - 1, py - 1, 0, true);
   for (const [dx, dy] of [[-2, 2], [0, 2.4], [2, 2]]) addUnit(g, 'vil', px + 0.5 + dx, py + 0.5 + dy, 0);
   addUnit(g, 'scout', px + 0.5 + 2.5, py + 0.5 - 1, 0);
-  const [ex, ey] = m.enemy;
-  addBld(g, 'hall', ex - 1, ey - 1, 1, true);
-  addBld(g, 'house', ex + 3, ey - 2, 1, true);
-  for (const [dx, dy] of [[-2, 2], [1, 2.5], [2.5, 0]]) addUnit(g, 'vil', ex + 0.5 + dx, ey + 0.5 + dy, 1);
+  m.enemy.forEach(([ex, ey], i) => {
+    addBld(g, 'hall', ex - 1, ey - 1, i + 1, true);
+    addBld(g, 'house', ex + 3, ey - 2, i + 1, true);
+    for (const [dx, dy] of [[-2, 2], [1, 2.5], [2.5, 0]]) addUnit(g, 'vil', ex + 0.5 + dx, ey + 0.5 + dy, i + 1);
+  });
+  if (opt.dev === true) devSetup(g);
   updateVision(g);
   return g;
+}
+// Testläge (användaren 2026-12-23): mitt i en match. Alla i sista tidsåldern med alla uppgraderingar, färdiga baser,
+// arméer, motståndarna bakom murar, hela kartan utforskad och gott om resurser. Märks i sparningen (dev).
+const DEV_BLD = ['house', 'house', 'house', 'house', 'house', 'house', 'house', 'house', 'barracks', 'stable', 'foundry', 'tower', 'tower'];
+const DEV_ARMY = { spear: 4, bow: 4, sword: 3, xbow: 3, gun: 2, medic: 2, light: 3, rider: 3, cannon: 2, ram: 2 };
+function devSetup(g) {
+  g.dev = true; g.t = 900; g.explored.fill(1);
+  for (let o = 0; o < owners(g); o++) {
+    g.age[o] = AGES.length - 1; g.tech[o] = [...TECH_IDS];
+    const h = g.bld.find((b) => b.own === o && b.t === 'hall'), cx = h.x + 1.5, cy = h.y + 1.5;
+    for (const [t, k] of [['mill', 'food'], ['lumber', 'wood'], ['mine', 'gold'], ['mine', 'stone']]) {
+      const n = nearestNode(g, k, cx, cy, 22, 1), p = n && aiSpot(g, t, n.x + 0.5, n.y + 0.5, 2, 7, o);
+      if (p) addBld(g, t, p[0], p[1], o, true);
+    }
+    for (const t of o ? DEV_BLD : [...DEV_BLD, ...Array(7).fill('house')]) { const p = aiSpot(g, t, cx, cy, 4, 18, o); if (p) addBld(g, t, p[0], p[1], o, true); }   // du: fullt hus (80)
+    for (let i = 0; i < (o ? 12 : 16); i++) { const f = nearestFree(g, cx + (i % 4) - 1.5, cy + 3 + Math.floor(i / 4), o); if (f) addUnit(g, 'vil', f[0] + 0.5, f[1] + 0.5, o); }
+    for (const [t, n] of Object.entries(DEV_ARMY)) for (let i = 0; i < (o ? Math.ceil(n / 2) : n * 2); i++) {
+      const f = nearestFree(g, cx + (o ? 0 : 4), cy + (o ? 4 : 6), o); if (f) addUnit(g, t, f[0] + 0.5, f[1] + 0.5, o);
+    }
+    if (o) {
+      Object.assign(g.ai[o - 1], { res: { food: 3000, wood: 3000, gold: 2000, stone: 1500 }, next: g.t + 150 + o * 45, wave: 8 });
+      buildRing(g, o);
+      for (const b of g.bld) if (b.own === o && b.prog < 1) { b.prog = 1; b.hp = bMax(g, b); }
+    }
+  }
+  g.res = { food: 5000, wood: 5000, gold: 5000, stone: 3000 };
+  for (const b of g.bld) b.hp = bMax(g, b);
+  for (const u of g.units) u.hp = uMax(g, u);
+  g.met = g.met.map(() => true);
+  rebuildBlock(g);
 }
 // Härledda rutnät (byggs om efter inläsning): terräng, blockerat, portar, sikt och effekter som bara ritas.
 export function attach(g, ter) {
   setSize(g.size);
   const def = (k, v) => Object.defineProperty(g, k, { value: v, enumerable: false, writable: true, configurable: true });
-  def('ter', ter || genMap(g.seed, g.map, g.dens).ter);
+  def('ter', ter || genMap(g.seed, g.map, g.dens, g.civ.length - 1).ter);
   def('blk', new Int32Array(MAP_W * MAP_H)); def('gate', new Uint8Array(MAP_W * MAP_H)); def('vis', new Uint8Array(MAP_W * MAP_H));
   def('acc', 0); def('fx', []);
   rebuildBlock(g);
@@ -280,7 +379,7 @@ export const bldById = (g, id) => g.bld.find((b) => b.id === id) || null;
 export const unitById = (g, id) => g.units.find((u) => u.id === id) || null;
 
 /* ---------- Ekonomi ---------- */
-export const resOf = (g, own = 0) => (own ? g.ai.res : g.res);
+export const resOf = (g, own = 0) => (own ? aiOf(g, own).res : g.res);
 const queued = (b) => b.q.filter((x) => x.t !== 'age' && x.t !== 'tech').length;
 export const popUsed = (g, own = 0) => g.units.filter((u) => u.own === own).length + g.bld.filter((b) => b.own === own).reduce((s, b) => s + queued(b), 0);
 export const popCap = (g, own = 0) => Math.min(POP_MAX, g.bld.filter((b) => b.own === own && b.prog >= 1).reduce((s, b) => s + BT[b.t].pop, 0));
@@ -325,27 +424,55 @@ function nearestFree(g, fx, fy, own = 0) {
   for (let d = 1; d < 12; d++) for (let y = sy - d; y <= sy + d; y++) for (let x = sx - d; x <= sx + d; x++) if ((Math.abs(x - sx) === d || Math.abs(y - sy) === d) && passable(g, x, y, own)) return [x, y];
   return null;
 }
-// Mur runt basen (användaren: "bygg en mur runt basen"): en ring av mur med en port mitt på varje sida,
-// tre rutor utanför det du byggt. Bara på utforskad, fri mark; träd, sten och vatten får sluta ringen.
-export function planRing(g) {
-  const mine = g.bld.filter((b) => b.own === 0 && !['wall', 'gate', 'tower'].includes(b.t));
-  if (!mine.length) return [];
+// Mur runt basen (användaren: "bygg en mur runt basen"): en ring av mur med en port mitt på varje sida.
+// Utan box: tre rutor utanför det du byggt (motståndaren). Med box {x0, y0, x1, y1} (0.5: det du ramar in med zoomen)
+// läggs ringen precis där. Bara på utforskad, fri mark; träd, sten och vatten får sluta ringen.
+export function planRing(g, own = 0, box = null) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const b of mine) { const s = BT[b.t].size; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + s - 1); y1 = Math.max(y1, b.y + s - 1); }
-  x0 = Math.max(1, x0 - 3); y0 = Math.max(1, y0 - 3); x1 = Math.min(MAP_W - 2, x1 + 3); y1 = Math.min(MAP_H - 2, y1 + 3);
+  if (box) ({ x0, y0, x1, y1 } = box);
+  else {
+    const mine = g.bld.filter((b) => b.own === own && !['wall', 'gate', 'tower'].includes(b.t));
+    if (!mine.length) return [];
+    for (const b of mine) { const s = BT[b.t].size; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + s - 1); y1 = Math.max(y1, b.y + s - 1); }
+    x0 -= 3; y0 -= 3; x1 += 3; y1 += 3;
+  }
+  x0 = Math.max(1, Math.round(x0)); y0 = Math.max(1, Math.round(y0)); x1 = Math.min(MAP_W - 2, Math.round(x1)); y1 = Math.min(MAP_H - 2, Math.round(y1));
+  if (x1 - x0 < 2 || y1 - y0 < 2) return [];
   const mx = (x0 + x1) >> 1, my = (y0 + y1) >> 1, out = [];
-  const add = (x, y) => { if (!canPlace(g, 'wall', x, y)) return; out.push({ t: (x === mx && (y === y0 || y === y1)) || (y === my && (x === x0 || x === x1)) ? 'gate' : 'wall', x, y }); };
-  for (let x = x0; x <= x1; x++) { add(x, y0); add(x, y1); }
-  for (let y = y0 + 1; y < y1; y++) { add(x0, y); add(x1, y); }
+  const add = (x, y) => { if (!canPlace(g, 'wall', x, y, own)) return; out.push({ t: (x === mx && (y === y0 || y === y1)) || (y === my && (x === x0 || x === x1)) ? 'gate' : 'wall', x, y }); };
+  // varvet runt i ordning (överkant, höger, nederkant, vänster), så att en mur som inte räcker hela vägen blir sammanhängande
+  for (let x = x0; x <= x1; x++) add(x, y0);
+  for (let y = y0 + 1; y <= y1; y++) add(x1, y);
+  for (let x = x1 - 1; x >= x0; x--) add(x, y1);
+  for (let y = y1 - 1; y > y0; y--) add(x0, y);
   return out;
 }
-export function buildRing(g) {
-  const plan = planRing(g);
+export function buildRing(g, own = 0, box = null) {
+  const plan = planRing(g, own, box);
   let placed = 0;
-  // portar först, sedan muren närmast mot motståndaren (norr) först
-  plan.sort((a, b) => (a.t === 'gate' ? -1 : 0) - (b.t === 'gate' ? -1 : 0) || a.y - b.y);
-  for (const p of plan) if (place(g, p.t, p.x, p.y).ok) placed++;
+  // Motståndaren får aldrig mura in sig: en bit som skulle stänga vägen till dig blir en port.
+  const h = own ? g.bld.find((b) => b.own === own && b.t === 'hall') : null, foe = h && g.bld.find((b) => b.own === 0 && b.t === 'hall');
+  for (const p of plan) {
+    if (h && foe && p.t === 'wall' && canPlace(g, 'wall', p.x, p.y, own)) {
+      const i = idx(p.x, p.y); g.blk[i] = -1e9;
+      if (!reaches(g, own, h, foe)) p.t = 'gate';
+      g.blk[i] = 0;
+    }
+    if (place(g, p.t, p.x, p.y, own).ok) placed++;
+  }
   return { placed, total: plan.length };
+}
+// Når ägaren own från byggnaden a fram till byggnaden b (egna portar räknas som öppna, främmande byggnader som hinder)?
+function reaches(g, own, a, b) {
+  const N = MAP_W * MAP_H, seen = new Uint8Array(N), sa = BT[a.t].size, sb = BT[b.t].size, q = [];
+  for (let y = a.y - 1; y <= a.y + sa; y++) for (let x = a.x - 1; x <= a.x + sa; x++) if (passable(g, x, y, own)) { seen[idx(x, y)] = 1; q.push(idx(x, y)); }
+  const goal = (x, y) => x >= b.x - 1 && x <= b.x + sb && y >= b.y - 1 && y <= b.y + sb;
+  for (let h = 0; h < q.length; h++) {
+    const x = q[h] % MAP_W, y = (q[h] / MAP_W) | 0;
+    if (goal(x, y)) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (passable(g, nx, ny, own) && !seen[idx(nx, ny)]) { seen[idx(nx, ny)] = 1; q.push(idx(nx, ny)); } }
+  }
+  return false;
 }
 
 /* ---------- Träna enheter och tidsåldrar ---------- */
@@ -404,10 +531,10 @@ export function order(g, ids, tx, ty, tid = 0) {
   const us = g.units.filter((u) => ids.includes(u.id) && u.own === 0);
   if (!us.length || !inMap(tx, ty)) return null;
   const foe = tid ? unitById(g, tid) || bldById(g, tid) : null;
-  if (foe && foe.own !== 0) { for (const u of us) attack(u, foe.id, true); return 'attack'; }
+  if (foe && foe.own !== 0) { for (const u of us) if (canHit(u, foe)) attack(u, foe.id, true); return 'attack'; }
   const hit = g.blk[idx(tx, ty)];
   const node = hit < 0 ? nodeById(g, -hit) : null, b = hit > 0 ? bldById(g, hit) : null;
-  if (b && b.own !== 0) { for (const u of us) attack(u, b.id, true); return 'attack'; }
+  if (b && b.own !== 0) { for (const u of us) if (canHit(u, b)) attack(u, b.id, true); return 'attack'; }
   let kind = 'move';
   us.forEach((u, i) => {
     if (u.t === 'vil' && node) { kind = 'gather'; setGather(g, u, node); u.man = false; }
@@ -430,11 +557,12 @@ export function explore(g, id) { const u = unitById(g, id); if (u && u.own === 0
 export const army = (g, own = 0) => g.units.filter((u) => u.own === own && MILITARY.includes(u.t));
 // Anfall: alla soldater (eller de valda) går mot närmaste kända främmande byggnad. Spelet väljer vägen och vem de slåss med.
 export function charge(g, ids = null) {
-  const us = army(g).filter((u) => !ids || ids.includes(u.id));
+  const all = army(g).filter((u) => !ids || ids.includes(u.id)), us = all.filter((u) => u.t !== 'medic');
+  for (const u of all) if (u.t === 'medic') { idle(u); u.raid = true; u.man = true; }
   if (!us.length) return 0;
   const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length;
   let best = null, bd = Infinity;
-  for (const b of g.bld) if (b.own === 1 && g.explored[idx(b.x, b.y)]) { const d = Math.hypot(b.x - cx, b.y - cy) + (b.t === 'wall' ? 6 : 0); if (d < bd) { bd = d; best = b; } }
+  for (const b of g.bld) if (b.own !== 0 && g.explored[idx(b.x, b.y)]) { const d = Math.hypot(b.x - cx, b.y - cy) + (b.t === 'wall' ? 6 : 0); if (d < bd) { bd = d; best = b; } }
   if (!best) return -1;
   for (const u of us) { attack(u, best.id, true); u.raid = true; }
   return us.length;
@@ -507,8 +635,8 @@ export function step(g) {
   for (const u of g.units) { if (u.cd > 0) u.cd = Math.max(0, u.cd - STEP); unitStep(g, u, tenth); }
   reap(g);
   if (tenth % 5 === 0) updateVision(g);
-  if (tenth % 10 === 0) { manage(g, 0); manage(g, 1); }
-  if (tenth % 10 === 5) { aiThink(g); alarm(g); }
+  if (tenth % 10 === 0) for (let o = 0; o < owners(g); o++) manage(g, o);
+  if (tenth % 10 === 5) { for (let o = 1; o < owners(g); o++) aiThink(g, o); alarm(g); }
   if (g.fx.length > 60 || (g.fx.length && tenth % 10 === 0)) g.fx = g.fx.filter((f) => g.t - f.t0 < f.dur + 0.1);
 }
 function trainStep(g, b) {
@@ -536,6 +664,7 @@ function unitStep(g, u, tenth) {
   const T = UT[u.t];
   u.act = false;
   if (u.task === 'attack') return attackStep(g, u);
+  if (T.heal) healStep(g, u, tenth);
   // Soldater som står still (och anfallare) tar närmaste fiende inom synhåll, några gånger i sekunden.
   if ((MILITARY.includes(u.t) || u.raid) && (u.task === 'idle') && (tenth + u.id) % 5 === 0) { const f = foeNear(g, u, T.sight); if (f) { attack(u, f.id); return; } if (u.raid) { const b = nextTarget(g, u); if (b) attack(u, b.id); else u.raid = false; return; } }
   const spd = unitSpd(g, u);
@@ -555,13 +684,28 @@ function unitStep(g, u, tenth) {
     if (b.prog >= 1) {
       b.hp = Math.max(b.hp, Math.round(max * 0.98));
       if (b.t === 'gate') rebuildBlock(g);
-      if (b.own === 0) g.ev.push({ k: 'built', t: b.t });
+      // mur och portar: ett meddelande när den sista biten är klar, inte för varje bit
+      if (b.own === 0 && (b.t === 'wall' || b.t === 'gate')) { if (!g.bld.some((o) => o.own === 0 && (o.t === 'wall' || o.t === 'gate') && o.prog < 1)) g.ev.push({ k: 'walls' }); }
+      else if (b.own === 0) g.ev.push({ k: 'built', t: b.t });
       for (const v of g.units) if (v.task === 'build' && v.tgt === b.id) idle(v);
     }
     return;
   }
   if (u.task === 'gather') return gatherStep(g, u, spd);
   if (u.task === 'drop') return dropStep(g, u, spd);
+}
+function healStep(g, u, tenth) {
+  if (u.cd <= 0) {
+    let best = null, bd = UT[u.t].rng;
+    for (const v of g.units) if (v.own === u.own && v !== u && v.hp > 0 && v.hp < uMax(g, v)) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < bd) { bd = d; best = v; } }
+    if (best) { best.hp = Math.min(uMax(g, best), best.hp + UT[u.t].heal); u.cd = UT[u.t].cd; u.act = true; face(u, best.x, best.y); g.fx.push({ k: 'heal', x0: best.x, y0: best.y, t0: g.t, dur: 0.6 }); }
+  }
+  if (u.raid && u.task === 'idle' && (tenth + u.id) % 10 === 0) {   // följ närmaste egna soldat
+    let f = null, fd = Infinity;
+    for (const v of g.units) if (v.own === u.own && MILITARY.includes(v.t) && v.t !== 'medic') { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < fd) { fd = d; f = v; } }
+    if (!f) { u.raid = false; return; }
+    if (fd > 2.5) { u.task = 'move'; u.path = findPath(g, u.x, u.y, { x: Math.floor(f.x), y: Math.floor(f.y), w: 1, h: 1 }, 3000, u.own) || []; if (!u.path.length) u.task = 'idle'; }
+  }
 }
 function face(u, x, y) { u.dir = Math.atan2(y - u.y, x - u.x); }
 
@@ -573,26 +717,30 @@ function distTo(u, o) {
   if (o.q) { const s = BT[o.t].size, cx = Math.max(o.x, Math.min(o.x + s, u.x)), cy = Math.max(o.y, Math.min(o.y + s, u.y)); return Math.hypot(u.x - cx, u.y - cy); }
   return Math.hypot(u.x - o.x, u.y - o.y);
 }
+// Murbräckan slår bara på byggnader; fältskären slåss inte.
+export const canHit = (u, o) => !UT[u.t].heal && !(UT[u.t].onlyBld && !o.q);
 function foeNear(g, u, r) {
+  if (UT[u.t].heal) return null;
   let best = null, bd = r;
-  for (const v of g.units) if (v.own !== u.own && v.hp > 0) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < bd) { bd = d; best = v; } }
-  if (best || !u.raid) return best;
-  for (const b of g.bld) if (b.own !== u.own && b.hp > 0) { const d = distTo(u, b); if (d < bd) { bd = d; best = b; } }
+  if (!UT[u.t].onlyBld) for (const v of g.units) if (foeOf(v.own, u.own) && v.hp > 0) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < bd) { bd = d; best = v; } }
+  if (best || !(u.raid || UT[u.t].onlyBld)) return best;
+  for (const b of g.bld) if (foeOf(b.own, u.own) && b.hp > 0) { const d = distTo(u, b); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 // Anfallarens nästa mål: närmaste byggnad som inte är mur (murar bara om inget annat nås).
 function nextTarget(g, u) {
   let best = null, bd = Infinity;
-  for (const b of g.bld) if (b.own !== u.own && b.hp > 0) { const d = distTo(u, b) + (b.t === 'wall' || b.t === 'gate' ? 30 : 0); if (d < bd) { bd = d; best = b; } }
+  for (const b of g.bld) if (foeOf(b.own, u.own) && b.hp > 0) { const d = distTo(u, b) + (b.t === 'wall' || b.t === 'gate' ? (UT[u.t].onlyBld ? 4 : 30) : 0); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 function damage(g, a, o) {
   const T = a.q ? BT[a.t] : UT[a.t];
   let d = (T.atk + (a.q || MILITARY.includes(a.t) ? g.age[a.own] : 0) + (a.q ? 0 : mods(g, a.own, 'atkAdd', a.t, false))) * (a.q ? 1 : mods(g, a.own, 'atk', a.t, true));
-  if (o.q) d *= a.q ? 0.3 : T.bld; else if (T.vs && T.vs[o.t]) d *= T.vs[o.t];
+  if (o.q) d *= a.q ? 0.3 : T.bld * mods(g, a.own, 'bldMul', a.t, true); else if (T.vs && T.vs[o.t]) d *= T.vs[o.t];
+  if (!o.q && UT[o.t].armor && (a.q || T.shot === 'arrow' || T.shot === 'gun')) d *= UT[o.t].armor;   // murbräckans tak tar pilar och kulor
   o.hp -= d;
   // byborna fortsätter arbeta när de blir anfallna; soldater och torn försvarar
-  if (!o.q && o.hp > 0 && MILITARY.includes(o.t) && o.task === 'idle' && !a.q) attack(o, a.id);   // soldater slår tillbaka
+  if (!o.q && o.hp > 0 && MILITARY.includes(o.t) && o.task === 'idle' && !a.q && canHit(o, a)) attack(o, a.id);   // soldater slår tillbaka
 }
 function shoot(g, a, o, kind) {
   const [sx, sy] = a.q ? [a.x + BT[a.t].size / 2, a.y + BT[a.t].size / 2] : [a.x, a.y], [tx, ty] = o.q ? [o.x + BT[o.t].size / 2, o.y + BT[o.t].size / 2] : [o.x, o.y];
@@ -600,7 +748,8 @@ function shoot(g, a, o, kind) {
 }
 function attackStep(g, u) {
   const T = UT[u.t], o = target(g, u.tgt);
-  if (!alive(o) || o.own === u.own) {
+  if (UT[u.t].heal) { idle(u); return; }
+  if (!alive(o) || !foeOf(o.own, u.own)) {
     const f = foeNear(g, u, T.sight + 1);
     if (f) { attack(u, f.id, u.man); return; }
     const raid = u.raid; idle(u); u.man = false; u.raid = raid; return;
@@ -619,7 +768,7 @@ function attackStep(g, u) {
     u.path = findPath(g, u.x, u.y, goal, 4000, u.own) || [];
     if (!u.path.length) {   // kommer inte närmare: en mur är i vägen – slå sönder närmaste främmande byggnad
       u.stuck = (u.stuck || 0) + 1;
-      if (u.stuck > 2) { let best = null, bd = 4; for (const b of g.bld) if (b.own !== u.own && b.hp > 0) { const dd = distTo(u, b); if (dd < bd) { bd = dd; best = b; } } if (best && best.id !== o.id) attack(u, best.id, u.man); else if (u.stuck > 20) { idle(u); } }
+      if (u.stuck > 2) { let best = null, bd = 4; for (const b of g.bld) if (foeOf(b.own, u.own) && b.hp > 0) { const dd = distTo(u, b); if (dd < bd) { bd = dd; best = b; } } if (best && best.id !== o.id) attack(u, best.id, u.man); else if (u.stuck > 20) { idle(u); } }
       return;
     }
   }
@@ -629,7 +778,7 @@ function fireBld(g, b) {
   if (b.cd > 0) return;
   const T = BT[b.t], s = T.size, cx = b.x + s / 2, cy = b.y + s / 2;
   let best = null, bd = T.rng + s / 2;
-  for (const v of g.units) if (v.own !== b.own && v.hp > 0) { const d = Math.hypot(v.x - cx, v.y - cy); if (d < bd) { bd = d; best = v; } }
+  for (const v of g.units) if (foeOf(v.own, b.own) && v.hp > 0) { const d = Math.hypot(v.x - cx, v.y - cy); if (d < bd) { bd = d; best = v; } }
   if (!best) return;
   shoot(g, b, best, 'arrow'); damage(g, b, best); b.cd = T.cd;
 }
@@ -643,10 +792,12 @@ function reap(g) {
     for (const b of g.bld) if (b.hp <= 0) {
       const s = BT[b.t].size;
       g.fx.push({ k: 'ruin', x0: b.x + s / 2, y0: b.y + s / 2, t0: g.t, dur: 3, s });
-      if (b.t === 'hall') { g.over = b.own === 0 ? 'lost' : 'won'; g.ev.push({ k: g.over }); }
+      if (b.t === 'hall' && b.own === 0) { g.over = 'lost'; g.ev.push({ k: 'lost' }); }
+      else if (b.t === 'hall') g.ev.push({ k: 'fell', own: b.own });
       else if (b.own === 0) g.ev.push({ k: 'lostb', t: b.t });
     }
     g.bld = g.bld.filter((b) => b.hp > 0);
+    if (!g.over && !g.bld.some((b) => b.own !== 0 && b.t === 'hall')) { g.over = 'won'; g.ev.push({ k: 'won' }); }
     rebuildBlock(g);
   }
 }
@@ -654,7 +805,7 @@ function reap(g) {
 function alarm(g) {
   if (g.t - g.alarm < 30) return;
   for (const u of g.units) {
-    if (u.own !== 1 || !MILITARY.includes(u.t) || !g.vis[idx(Math.floor(u.x), Math.floor(u.y))]) continue;
+    if (u.own === 0 || !MILITARY.includes(u.t) || !g.vis[idx(Math.floor(u.x), Math.floor(u.y))]) continue;
     if (g.bld.some((b) => b.own === 0 && Math.hypot(b.x - u.x, b.y - u.y) < 10)) { g.alarm = g.t; g.ev.push({ k: 'alarm', x: u.x, y: u.y }); return; }
   }
 }
@@ -713,18 +864,28 @@ export function nearestNode(g, k, x, y, maxD = Infinity, own = 0) {
   }
   return best;
 }
+// Spejaren: närmaste outforskade ruta som den kan gå till (sökning längs marken från där den står),
+// så att den aldrig pendlar mot rutor på andra sidan vatten eller murar (0.5, "han verkar ha fastnat").
 function exploreStep(g, u, sp) {
   if (u.path.length) { walk(u, sp); return; }
-  const sx = Math.floor(u.x), sy = Math.floor(u.y);
-  let best = null, bd = Infinity;
-  for (let y = 1; y < MAP_H - 1; y += 2) for (let x = 1; x < MAP_W - 1; x += 2) {
-    if (g.explored[idx(x, y)] || !passable(g, x, y)) continue;
-    const d = Math.hypot(x - sx, (y - sy) * 0.9) + (y > sy ? 2 : 0);
-    if (d < bd) { bd = d; best = [x, y]; }
+  const sx = Math.floor(u.x), sy = Math.floor(u.y), N = MAP_W * MAP_H, from = new Int32Array(N).fill(-2), q = [idx(sx, sy)];
+  if (!inMap(sx, sy)) { idle(u); return; }
+  from[q[0]] = -1;
+  const ok = (x, y) => passable(g, x, y, u.own);
+  let goal = -1;
+  for (let h = 0; h < q.length && goal < 0; h++) {
+    const i = q[h], x = i % MAP_W, y = (i / MAP_W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (!ok(nx, ny) || (dx && dy && (!ok(x + dx, y) || !ok(x, y + dy)))) continue;
+      const ni = idx(nx, ny); if (from[ni] !== -2) continue;
+      from[ni] = i; q.push(ni);
+      if (!g.explored[ni] && goal < 0) goal = ni;
+    }
   }
-  if (!best) { idle(u); g.ev.push({ k: 'explored' }); return; }
-  u.path = findPath(g, u.x, u.y, { x: best[0], y: best[1], w: 1, h: 1, onto: true }, 4000, u.own) || [];
-  if (!u.path.length) g.explored[idx(best[0], best[1])] = 1;
+  if (goal < 0) { idle(u); g.ev.push({ k: 'explored' }); return; }
+  u.path = trace(from, goal);
 }
 
 /* ---------- Sikt och dimma ---------- */
@@ -738,9 +899,9 @@ export function updateVision(g) {
   };
   for (const u of g.units) if (u.own === 0) see(u.x, u.y, sightOf(g, 0, UT[u.t].sight));
   for (const b of g.bld) if (b.own === 0) { const s = BT[b.t].size; see(b.x + s / 2, b.y + s / 2, b.prog >= 1 ? sightOf(g, 0, BT[b.t].sight) : 2); }
-  if (!g.met) {
-    const h = g.bld.find((b) => b.own === 1 && b.t === 'hall');
-    if (h && g.explored[idx(h.x + 1, h.y + 1)]) { g.met = true; g.ev.push({ k: 'met', dir: compass(h.x + 1 - START.p[0], h.y + 1 - START.p[1]) }); }
+  for (let o = 1; o < owners(g); o++) if (!g.met[o - 1]) {
+    const h = g.bld.find((b) => b.own === o && b.t === 'hall');
+    if (h && g.explored[idx(h.x + 1, h.y + 1)]) { g.met[o - 1] = true; g.ev.push({ k: 'met', own: o, dir: compass(h.x + 1 - START.p[0], h.y + 1 - START.p[1]) }); }
   }
 }
 export function compass(dx, dy) {
@@ -749,7 +910,7 @@ export function compass(dx, dy) {
 }
 
 /* ---------- Fördelningen: spelet flyttar folk efter staplarna (spelaren och motståndaren) ---------- */
-const allocOf = (g, own) => (own ? g.ai.alloc : g.alloc);
+const allocOf = (g, own) => (own ? aiOf(g, own).alloc : g.alloc);
 export function targets(g, own = 0) {
   const al = allocOf(g, own), vils = g.units.filter((u) => u.own === own && u.t === 'vil' && !u.man);
   const sites = g.bld.filter((b) => b.own === own && b.prog < 1);
@@ -793,7 +954,7 @@ export function manage(g, own = 0) {
     if (!k) continue;
     setGather(g, u, nearestNode(g, k, u.x, u.y, Infinity, own)); have[k]++;
   }
-  const h = g.bld.find((b) => b.own === own && b.t === 'hall'), base = h ? [h.x + 1, h.y + 1] : own ? g.enemy : START.p;
+  const h = g.bld.find((b) => b.own === own && b.t === 'hall'), base = h ? [h.x + 1, h.y + 1] : own ? g.enemy[own - 1] || START.p : START.p;
   const short = KINDS.filter((k) => want[k] > have[k] && nearestNode(g, k, base[0], base[1], Infinity, own)).sort((a, b) => (want[b] - have[b]) - (want[a] - have[a]))[0];
   const over = KINDS.filter((k) => have[k] > want[k]).sort((a, b) => (have[b] - want[b]) - (have[a] - want[a]))[0];
   if (short && over) {
@@ -812,61 +973,63 @@ export function release(g, ids) { for (const u of g.units) if (ids.includes(u.id
 /* ---------- Motståndaren: en enkel plan som körs en gång i sekunden ---------- */
 // Bybor upp till ett mål, hus när det blir trångt, upplag nära resurserna, kaserner och torn, nästa ålder,
 // soldater i alla hus som tränar, och anfall i vågor som växer. Svårighetsgraden styr allt (DIFF).
-function aiSpot(g, t, cx, cy, dmin, dmax) {
+function aiSpot(g, t, cx, cy, dmin, dmax, own) {
   const s = BT[t].size;
   for (let d = dmin; d <= dmax; d++) for (let k = 0; k < 8 * d; k++) {
     const a = (k / (8 * d)) * Math.PI * 2 + d, x = Math.round(cx + Math.cos(a) * d - s / 2), y = Math.round(cy + Math.sin(a) * d - s / 2);
-    if (!canPlace(g, t, x, y, 1)) continue;
+    if (!canPlace(g, t, x, y, own)) continue;
     let ok = true;   // en ruta fri runt om (så att folk kommer förbi)
     if (t !== 'tower') for (let yy = y - 1; yy <= y + s && ok; yy++) for (let xx = x - 1; xx <= x + s && ok; xx++) if (inMap(xx, yy) && g.blk[idx(xx, yy)] > 0) ok = false;
     if (ok) return [x, y];
   }
   return null;
 }
-function aiBuild(g, t, near) {
-  const h = g.bld.find((b) => b.own === 1 && b.t === 'hall'); if (!h) return false;
-  if (!afford(g, bldCost(g, t, 1), 1) || !unlocked(g, t, 1)) return false;
+function aiBuild(g, t, near, own) {
+  const h = g.bld.find((b) => b.own === own && b.t === 'hall'); if (!h) return false;
+  if (!afford(g, bldCost(g, t, own), own) || !unlocked(g, t, own)) return false;
   const c = near || [h.x + 1.5, h.y + 1.5];
-  const p = aiSpot(g, t, c[0], c[1], near ? 2 : 4, near ? 7 : 14);
-  return p ? !!place(g, t, p[0], p[1], 1).ok : false;
+  const p = aiSpot(g, t, c[0], c[1], near ? 2 : 4, near ? 7 : 14, own);
+  return p ? !!place(g, t, p[0], p[1], own).ok : false;
 }
-function aiThink(g) {
-  const D = DIFF[g.diff], ai = g.ai, h = g.bld.find((b) => b.own === 1 && b.t === 'hall');
+function aiThink(g, own) {
+  const D = DIFF[g.diff], ai = aiOf(g, own), h = g.bld.find((b) => b.own === own && b.t === 'hall');
   if (!h) return;
-  const age = g.age[1], mine = g.bld.filter((b) => b.own === 1), vils = g.units.filter((u) => u.own === 1 && u.t === 'vil');
+  const age = g.age[own], mine = g.bld.filter((b) => b.own === own), vils = g.units.filter((u) => u.own === own && u.t === 'vil');
   const has = (t) => mine.some((b) => b.t === t), sites = mine.filter((b) => b.prog < 1).length;
-  ai.alloc = age >= 1 ? { food: 4, wood: 3, gold: 3, stone: 1, build: 3 } : { food: 5, wood: 4, gold: 2, stone: 1, build: 2 };
+  ai.alloc = age >= 1 ? { food: 4, wood: 3, gold: 3, stone: D.walls ? 2 : 1, build: 3 } : { food: 5, wood: 4, gold: 2, stone: 1, build: 2 };
   const qVils = h.q.filter((x) => x.t === 'vil').length;
-  if (vils.length + qVils < D.vils && h.q.length < 2) train(g, h.id, 'vil', 1, 1);
-  if (popUsed(g, 1) >= popCap(g, 1) - 2 && popCap(g, 1) < POP_MAX && !mine.some((b) => b.t === 'house' && b.prog < 1)) aiBuild(g, 'house');
-  const res = (k) => { const n = nearestNode(g, k, h.x + 1, h.y + 1, 20, 1); return n ? [n.x + 0.5, n.y + 0.5] : null; };
+  if (vils.length + qVils < D.vils && h.q.length < 2) train(g, h.id, 'vil', 1, own);
+  if (popUsed(g, own) >= popCap(g, own) - 2 && popCap(g, own) < POP_MAX && !mine.some((b) => b.t === 'house' && b.prog < 1)) aiBuild(g, 'house', null, own);
+  const res = (k) => { const n = nearestNode(g, k, h.x + 1, h.y + 1, 20, own); return n ? [n.x + 0.5, n.y + 0.5] : null; };
   if (sites < 2) {
-    if (!has('mill') && vils.length >= 4 && res('food')) aiBuild(g, 'mill', res('food'));
-    else if (!has('lumber') && vils.length >= 5 && res('wood')) aiBuild(g, 'lumber', res('wood'));
-    else if (!has('mine') && vils.length >= 7 && res('gold')) aiBuild(g, 'mine', res('gold'));
-    else if (age >= 1 && mine.filter((b) => b.t === 'barracks').length < (g.diff === 2 ? 2 : 1)) aiBuild(g, 'barracks');
-    else if (age >= 1 && g.diff >= 1 && !has('stable')) aiBuild(g, 'stable');
-    else if (age >= 2 && g.diff === 2 && !has('foundry')) aiBuild(g, 'foundry');
+    if (!has('mill') && vils.length >= 4 && res('food')) aiBuild(g, 'mill', res('food'), own);
+    else if (!has('lumber') && vils.length >= 5 && res('wood')) aiBuild(g, 'lumber', res('wood'), own);
+    else if (!has('mine') && vils.length >= 7 && res('gold')) aiBuild(g, 'mine', res('gold'), own);
+    else if (age >= 1 && mine.filter((b) => b.t === 'barracks').length < (g.diff === 2 ? 2 : 1)) aiBuild(g, 'barracks', null, own);
+    else if (age >= 1 && !has('stable')) aiBuild(g, 'stable', null, own);
+    else if (age >= 2 && g.diff >= 1 && !has('foundry')) aiBuild(g, 'foundry', null, own);
     else if (age >= 1 && mine.filter((b) => b.t === 'tower').length < D.towers) {
       const dir = Math.atan2(START.p[1] - h.y, START.p[0] - h.x);
-      aiBuild(g, 'tower', [h.x + 1.5 + Math.cos(dir) * 5, h.y + 1.5 + Math.sin(dir) * 5]);
+      aiBuild(g, 'tower', [h.x + 1.5 + Math.cos(dir) * 5, h.y + 1.5 + Math.sin(dir) * 5], own);
     }
   }
-  if (age < D.maxAge && vils.length >= 8 + age * 2 && !h.q.some((x) => x.t === 'age')) ageUp(g, 1);
-  if (g.diff > 0 && g.t > 200) for (const b of mine) if (b.prog >= 1 && !b.q.length) { const k = TECH_IDS.find((k) => TECH[k].at === b.t && techState(g, k, 1) === 'open'); if (k && research(g, b.id, k, 1)) break; }
+  // Mur runt basen (Normal och Svår): bit för bit när det finns sten och inget annat murbygge pågår.
+  if (D.walls && age >= 1 && g.t >= D.walls && Math.round(g.t) % 20 === 5 && !mine.some((b) => (b.t === 'wall' || b.t === 'gate') && b.prog < 1) && resOf(g, own).stone >= 40) buildRing(g, own);
+  if (age < D.maxAge && vils.length >= 8 + age * 2 && !h.q.some((x) => x.t === 'age')) ageUp(g, own);
+  if (g.diff > 0 && g.t > 200) for (const b of mine) if (b.prog >= 1 && !b.q.length) { const k = TECH_IDS.find((k) => TECH[k].at === b.t && techState(g, k, own) === 'open'); if (k && research(g, b.id, k, own)) break; }
   // Soldater: spara till nästa ålder när den är nära, annars träna.
   const saving = age < D.maxAge && vils.length >= 8 + age * 2 && g.t < ai.next - 90;
   if (!saving || ai.res.food > 900) {
     for (const b of mine) {
       if (b.prog < 1 || b.t === 'hall' || !BT[b.t].trains || b.q.length > 1) continue;
-      const opts = BT[b.t].trains.filter((t) => D.mil.includes(t) && unlocked(g, t, 1));
-      if (opts.length) train(g, b.id, opts[Math.floor(g.t) % opts.length], 1, 1);
+      const opts = BT[b.t].trains.filter((t) => D.mil.includes(t) && unlocked(g, t, own));
+      if (opts.length) train(g, b.id, opts[Math.floor(g.t + own) % opts.length], 1, own);
     }
   }
-  const home = army(g, 1).filter((u) => !u.raid && u.task !== 'attack');
+  const home = army(g, own).filter((u) => !u.raid && u.task !== 'attack');
   if (g.t >= ai.next && home.length >= ai.wave) {
     const tgt = g.bld.filter((b) => b.own === 0).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
-    if (tgt) for (const u of home) { attack(u, tgt.id); u.raid = true; }
+    if (tgt) for (const u of home) { if (UT[u.t].heal) { u.raid = true; continue; } attack(u, tgt.id); u.raid = true; }
     ai.next = g.t + D.every; ai.wave += D.grow;
   }
 }

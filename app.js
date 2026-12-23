@@ -1,6 +1,6 @@
 // app.js – Conquest buddy: start, spelloopen, pekstyrning (tryck, dra, håll + dra, nyp), panelen nedtill, ark och Bakåt.
 // Spellogiken ligger i game.js, ritningen i render.js, sparningen i store.js. Rendering av gränssnittet bara via el().
-import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize } from './game.js';
+import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize, MAX_FOES } from './game.js';
 import { initSprites, draw, drawMini, miniToTile, iso, unIso } from './render.js';
 import { loadGame, saveGame, saveSettings } from './store.js';
 import { topLayer, layerDepth, closeTop } from './nav.js';
@@ -15,7 +15,7 @@ const CONFIG = {
   hold: 350,          // ms: håll kvar för markeringsruta
 };
 const B_ICON = { hall: '🏰', house: '🏠', mill: '🌾', lumber: '🪓', mine: '⛏️', wall: '🧱', gate: '🚪', tower: '🗼', barracks: '⚔️', stable: '🐎', foundry: '🔥' };
-const U_ICON = { vil: '👤', scout: '🧭', spear: '🛡️', bow: '🏹', rider: '🐎', cannon: '💣' };
+const U_ICON = { vil: '👤', scout: '🧭', spear: '🛡️', bow: '🏹', light: '🐴', rider: '🐎', sword: '⚔️', xbow: '🎯', gun: '🔫', medic: '🩹', cannon: '💣', ram: '🪵' };
 const TAB_NAME = { eco: 'Ekonomi', def: 'Försvar', army: 'Armé' };
 const canvas = document.getElementById('map'), ctx = canvas.getContext('2d', { alpha: false });
 const mini = document.getElementById('mini'), mctx = mini.getContext('2d');
@@ -36,6 +36,11 @@ addEventListener('resize', resize);
 /* ---------- Kameran ---------- */
 const toScreen = (x, y) => { const [px, py] = iso(x, y); return [view.w / 2 + (px - S.cam.x) * S.cam.z, view.h / 2 + (py - S.cam.y) * S.cam.z]; };
 const toTile = (sx, sy) => unIso(S.cam.x + (sx - view.w / 2) / S.cam.z, S.cam.y + (sy - view.h / 2) / S.cam.z);
+// Mur runt basen (0.5): ramen är det du ser på skärmen – zooma ut för en större mur, in för en mindre.
+function ringBox() {
+  const z = S.cam.z, [cx, cy] = toTile(view.w / 2, view.h / 2), r = Math.max(2, Math.floor(Math.min(view.w / (64 * z), view.h / (32 * z)) * 0.98));
+  return { x0: Math.round(cx) - r, y0: Math.round(cy) - r, x1: Math.round(cx) + r, y1: Math.round(cy) + r };
+}
 function centerOn(x, y) { [S.cam.x, S.cam.y] = iso(x, y); clampCam(); needDraw = true; }
 function clampCam() {
   const [lx] = iso(0, MAP_H), [rx] = iso(MAP_W, 0), [, ty] = iso(0, 0), [, by] = iso(MAP_W, MAP_H);
@@ -48,6 +53,7 @@ function goHome() { const h = home(); if (h) centerOn(h.x + (h.t === 'hall' ? 1.
 /* ---------- Byggspöket: alltid mitt på kartan, kartan dras under det ---------- */
 function ghost() {
   if (!S.build) return null;
+  if (S.build.t === 'ring') { const box = ringBox(), plan = planRing(S.g, 0, box), cost = plan.reduce((n, p) => n + BT[p.t].cost.stone, 0); return { t: 'ring', box, plan, cost, ok: plan.length > 0 }; }
   const s = BT[S.build.t].size, [tx, ty] = toTile(view.w / 2, view.h / 2), x = Math.round(tx - s / 2), y = Math.round(ty - s / 2);
   return { t: S.build.t, x, y, ok: canPlace(S.g, S.build.t, x, y) && afford(S.g, bldCost(S.g, S.build.t)) };
 }
@@ -79,12 +85,14 @@ function frame(now) {
 function events() {
   const ev = S.g.ev.splice(0);
   for (const e of ev) {
-    if (e.k === 'met') { snackbar(`Du har upptäckt ett främmande folk i ${e.dir}!`, 'Visa', () => { const h = S.g.bld.find((b) => b.own === 1 && b.t === 'hall'); if (h) centerOn(h.x + 1.5, h.y + 1.5); }, 7000); if (navigator.vibrate) navigator.vibrate(30); }
+    if (e.k === 'met') { snackbar(`Du har upptäckt ${CIVS[S.g.civ[e.own || 1]].name} i ${e.dir}!`, 'Visa', () => { const h = S.g.bld.find((b) => b.own === (e.own || 1) && b.t === 'hall'); if (h) centerOn(h.x + 1.5, h.y + 1.5); }, 7000); if (navigator.vibrate) navigator.vibrate(30); }
     else if (e.k === 'built') snackbar(`${BT[e.t].name} är klar`);
+    else if (e.k === 'walls') snackbar('Muren är klar');
     else if (e.k === 'explored') snackbar('Spejaren har utforskat allt den når');
     else if (e.k === 'alarm') { snackbar('Fienden anfaller!', 'Visa', () => centerOn(e.x, e.y), 8000); if (navigator.vibrate) navigator.vibrate([60, 60, 60]); }
     else if (e.k === 'tech' && !e.own) snackbar(`${TECH[e.tech].name} är klar: ${TECH[e.tech].desc.toLowerCase()}`, null, null, 5000);
-    else if (e.k === 'age') snackbar(e.own ? `Motståndaren har nått ${AGES[e.n].name}` : `Ditt folk har nått ${AGES[e.n].name}!`, null, null, e.own ? 5000 : 6000);
+    else if (e.k === 'fell') snackbar(`${CIVS[S.g.civ[e.own]].name} har fallit!`, null, null, 6000);
+    else if (e.k === 'age') snackbar(e.own ? `${CIVS[S.g.civ[e.own]].name} har nått ${AGES[e.n].name}` : `Ditt folk har nått ${AGES[e.n].name}!`, null, null, e.own ? 5000 : 6000);
     else if (e.k === 'lostb') snackbar(`${BT[e.t].name} förstördes`);
     else if (e.k === 'won' || e.k === 'lost') { persist(); S.build = null; S.sel.clear(); S.sheet = { kind: 'over' }; render(); if (navigator.vibrate) navigator.vibrate(e.k === 'won' ? [40, 40, 120] : 200); }
   }
@@ -144,14 +152,19 @@ const hp = (o, max) => ` · ❤ ${Math.ceil(o.hp)}/${max}`;
 function renderPanel() {
   const g = S.g, sel = selection(), idle = idleVils(g).length, nArmy = army(g).length;
   let title, info = '', tools = [], showTabs = false;
-  if (S.build) {
+  if (S.build && S.build.t === 'ring') {
+    const gh = ghost(), have = Math.floor(g.res.stone);
+    title = '🏯 Mur runt basen';
+    info = gh.ok ? `Muren följer det du ser: zooma och dra kartan för att rama in. ${gh.plan.length} delar, ${gh.cost} sten (du har ${have}).` : 'Ingen fri mark att mura på här – dra eller zooma kartan.';
+    tools = [btn('✕ Avbryt', 'back', { class: 'tool wide' }), btn('✓ Bygg mur', 'ringok', { class: 'tool wide primary', disabled: gh.ok ? null : true })];
+  } else if (S.build) {
     const gh = ghost(), t = S.build.t;
     title = 'Placera: ' + BT[t].name; info = gh.ok ? (BT[t].size === 1 ? 'Dra kartan och tryck Bygg för varje bit. Klar när du är nöjd.' : 'Dra kartan så att huset hamnar rätt.') : afford(g, bldCost(g, t)) ? 'Går inte här – dra kartan till fri, utforskad mark.' : 'Inte tillräckligt med resurser.';
     tools = [btn(BT[t].size === 1 ? '✓ Klar' : '✕ Avbryt', 'back', { class: 'tool wide' }), btn('✓ Bygg', 'place', { class: 'tool wide primary', disabled: gh.ok ? null : true })];
   } else if (sel.units.length) {
     const vils = sel.units.filter((u) => u.t === 'vil'), sc = sel.units.filter((u) => u.t === 'scout'), mil = sel.units.filter((u) => MILITARY.includes(u.t));
     const u = sel.units[0];
-    title = sel.units.length === 1 ? U_ICON[u.t] + ' ' + UT[u.t].name + (u.own ? ' (fiende)' : '') : `${sel.units.length} enheter`;
+    title = sel.units.length === 1 ? U_ICON[u.t] + ' ' + UT[u.t].name + (u.own ? ' (' + CIVS[g.civ[u.own]].name + ')' : '') : `${sel.units.length} enheter`;
     info = sel.units.length === 1 ? taskText(u) + hp(u, uMax(g, u)) : [vils.length ? `${vils.length} bybor` : '', mil.length ? `${mil.length} soldater` : '', sc.length ? `${sc.length} spejare` : ''].filter(Boolean).join(', ');
     if (u.own === 0) {
       if (vils.length) { tools = buildBtns(); showTabs = true; }
@@ -161,7 +174,7 @@ function renderPanel() {
     }
   } else if (sel.blds.length) {
     const b = sel.blds[0];
-    title = B_ICON[b.t] + ' ' + BT[b.t].name + (b.own ? ' (' + CIVS[g.civ[1]].name + ')' : '');
+    title = B_ICON[b.t] + ' ' + BT[b.t].name + (b.own ? ' (' + CIVS[g.civ[b.own]].name + ')' : '');
     if (b.own) info = 'Fiendens byggnad' + hp(b, bMax(g, b)) + '. Markera soldater och tryck här för att anfalla.';
     else if (b.prog < 1) { info = `Byggs: ${Math.floor(b.prog * 100)} %`; tools = [btn('✕ Avbryt bygget', 'cancelsite', { class: 'tool' })]; }
     else {
@@ -259,7 +272,7 @@ canvas.addEventListener('pointermove', (e) => {
     S.cam.z = gesture.z * d / Math.max(10, gesture.d);
     clampCam();
     S.cam.x = gesture.cx - (mx - gesture.mx) / S.cam.z; S.cam.y = gesture.cy - (my - gesture.my) / S.cam.z;
-    clampCam(); needDraw = true; return;
+    clampCam(); needDraw = true; if (S.build) lastPanel = ''; return;
   }
   if (gesture.kind === 'rect') { rect.x1 = p.x; rect.y1 = p.y; needDraw = true; return; }
   if (gesture.kind === 'tap' && Math.hypot(p.x - p.x0, p.y - p.y0) > 8) { gesture.kind = 'pan'; clearTimeout(holdTimer); }
@@ -277,7 +290,7 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); S.cam.z *= e.deltaY < 0 ? 1.12 : 1 / 1.12; clampCam(); needDraw = true; }, { passive: false });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); S.cam.z *= e.deltaY < 0 ? 1.12 : 1 / 1.12; clampCam(); needDraw = true; if (S.build) lastPanel = ''; }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Vad finns under fingret? Enheter först (en bit ovanför fötterna), sedan byggnader med hela sin form i bilden
@@ -362,7 +375,12 @@ function drawRect() {
   ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
 }
 // Minikartan: tryck för att hoppa dit.
-mini.addEventListener('pointerdown', (e) => { if (!S.g) return; const [x, y] = miniToTile(e.offsetX, e.offsetY, mini.width); centerOn(x, y); });
+// Minikartan: tryck och dra – kartan följer fingret hela tiden.
+let miniDrag = false;
+const miniGo = (e) => { const r = mini.getBoundingClientRect(), [x, y] = miniToTile(e.clientX - r.left, e.clientY - r.top, mini.width); centerOn(x, y); };
+mini.addEventListener('pointerdown', (e) => { if (!S.g) return; miniDrag = true; try { mini.setPointerCapture(e.pointerId); } catch { /* syntetiska händelser */ } miniGo(e); });
+mini.addEventListener('pointermove', (e) => { if (miniDrag && S.g) miniGo(e); });
+for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) mini.addEventListener(k, () => { miniDrag = false; });
 
 /* ---------- Knappar ---------- */
 const ACTS = {
@@ -405,11 +423,17 @@ const ACTS = {
     S.build = null; render();
     snackbar(BT[gh.t].name + ' placerad – byggarna går dit');
   },
-  ring: () => {
-    const plan = planRing(S.g);
-    if (!plan.length) { snackbar('Ingen plats för en mur – utforska runt basen först'); return; }
-    const r = buildRing(S.g); render();
-    snackbar(r.placed === r.total ? `Muren är utlagd: ${r.placed} delar med portar – byggarna börjar` : r.placed ? `${r.placed} av ${r.total} delar utlagda – samla mer sten och tryck igen` : 'Inte tillräckligt med sten', null, null, 6000);
+  ring: () => {   // rama in: ringen följer zoomen tills du trycker Bygg mur
+    const h = S.g.bld.find((b) => b.own === 0 && b.t === 'hall');
+    S.sel.clear(); S.build = { t: 'ring' };
+    if (h) centerOn(h.x + 1.5, h.y + 1.5);
+    render();
+  },
+  ringok: () => {
+    const box = ringBox();
+    if (!planRing(S.g, 0, box).length) { snackbar('Ingen plats för en mur här'); return; }
+    const r = buildRing(S.g, 0, box); S.build = null; render();
+    snackbar(r.placed === r.total ? `Muren är utlagd: ${r.placed} delar med portar – byggarna börjar` : r.placed ? `${r.placed} av ${r.total} delar utlagda i en följd – samla mer sten och tryck igen, så fortsätter muren` : 'Inte tillräckligt med sten', null, null, 6000);
   },
   train: (t) => { const h = selection().blds[0], u = t.dataset.u || 'vil'; if (!h) return; if (!train(S.g, h.id, u)) snackbar(popUsed(S.g) >= popCap(S.g) ? 'Fullt – bygg fler hus' : 'Inte tillräckligt: ' + costText(unitCost(S.g, u))); lastPanel = ''; },
   train5: (t) => { const h = selection().blds[0], u = (t && t.dataset.u) || 'vil'; if (h) { const n = train(S.g, h.id, u, 5); snackbar(n ? `${n} × ${UT[u].name} i kö` : 'Kan inte träna fler nu'); lastPanel = ''; } },
@@ -450,9 +474,9 @@ addEventListener('pagehide', persist);
 // Nytt spel på den valda sparplatsen, med land, storlek och svårighet från inställningarna (Nytt spel-arket).
 function startNew() {
   if (S.newSlot != null) { persist(); S.set.slot = S.newSlot; S.newSlot = null; }
-  S.g = newGame(undefined, { size: S.set.size, map: S.set.map, dens: S.set.dens, diff: S.set.diff, civ: S.set.civ }); S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; S.paused = false;
+  S.g = newGame(undefined, { size: S.set.size, map: S.set.map, dens: S.set.dens, diff: S.set.diff, civ: S.set.civ, foes: Math.min(S.set.foes || 1, MAX_FOES[S.set.size] || 1), dev: S.dev === true }); S.dev = false; S.sel.clear(); S.build = null; S.sheet = null; S.sheet2 = null; S.paused = false;
   saveSettings(S.set); persist(); goHome(); render();
-  snackbar(`${CIVS[S.g.civ[0]].flag} Ett nytt läger! Placera ett hus, så går byggarna dit.`, null, null, 5000);
+  snackbar(S.g.dev ? `${CIVS[S.g.civ[0]].flag} Testläge: din armé står vid basen. Välj soldaterna med ⚔ och tryck Anfall.` : `${CIVS[S.g.civ[0]].flag} Ett nytt läger! Placera ett hus, så går byggarna dit.`, null, null, 6000);
 }
 // Byt sparplats: spelet som pågår sparas, det på platsen läses in (tom plats: Nytt spel).
 function openSlot(i) {

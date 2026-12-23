@@ -30,6 +30,16 @@ Eget strategispel (realtid, uppifrån och snett, isometriskt rutnät) för mobil
 ## Teknikträd (0.4)
 - Tio uppgraderingar (`TECH` i `game.js`), forskas en gång i en byggnad, samma slags effekter som länderna (`mods()`). Motståndaren forskar på Normal och Svår.
 
+## Enheter, flera motståndare och testläge (0.5, användaren 2026-12-23)
+- Alla enheter: Kasern spjutman, bågskytt, svärdsman, armborstskytt, hakeskytt (Rike), fältskär (helar). Stall lätt ryttare, riddare (Fäste), spejare. Gjuteri murbräcka (bara byggnader, tål pilar) och kanon. Egna siffror.
+- Uppgraderingar för enheterna: Långa pikar, Belägringskonst (utöver 0.4).
+- 1 motståndare på liten karta, upp till 2 på mellan och 3 på stor. Motståndarna är allierade mot spelaren; seger när alla stadskärnor fallit. Färger röd, lila, orange.
+- Motståndaren murar in sin bas på Normal och Svår (aldrig så att den stänger sin väg till spelaren: biten blir en port).
+- Kartan hugger stigar genom skogen så att ingen bas är instängd (även i gamla sparade spel).
+- Mur runt basen ramas in med zoomen: ringen följer det som syns på skärmen tills spelaren trycker Bygg mur.
+- Minikartan: tryck och dra, kartan följer fingret.
+- Testläge under Nytt spel: mitt i en match (Rike, alla uppgraderingar, baser, arméer, murar, utforskad karta). Märks i sparningen (`dev`).
+
 ## Länder (0.3, användaren 2026-12-23)
 - Åtta länder med två fördelar var ur historien (egna siffror): Sverige, England, Frankrike, Ryssland, Spanien, Mongoliet, Kina, Osmanska riket (`CIVS` i `game.js`). Motståndaren får ett annat land.
 
@@ -56,4 +66,4 @@ Eget strategispel (realtid, uppifrån och snett, isometriskt rutnät) för mobil
 Som de andra apparna: CSP `connect-src 'none'`, inga externa resurser, `textContent`/`el()`, `validate()` på allt som läses in, krypterad backup-fil (U5), `sessionStorage` bara för startskyddet.
 
 ## Plan
-- 0.5 flera motståndare (2–4 folk på större kartor), fler segervillkor.
+- 0.6: fler segervillkor, båtar.
