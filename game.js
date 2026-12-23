@@ -535,9 +535,9 @@ function reachAge(g, own) {
 }
 
 /* ---------- Order från spelaren ---------- */
-function idle(u) { u.task = 'idle'; u.path = []; u.tgt = 0; u.job = null; u.raid = false; }
+function idle(u) { u.task = 'idle'; u.path = []; u.tgt = 0; u.job = null; u.raid = false; u.then = 0; u.gspd = 0; }
 // Order till markerade enheter. tid = en främmande enhet eller byggnad som trycktes på (anfall).
-export function order(g, ids, tx, ty, tid = 0) {
+export function order(g, ids, tx, ty, tid = 0, form = 'line') {
   const us = g.units.filter((u) => ids.includes(u.id) && u.own === 0);
   if (!us.length || !inMap(tx, ty)) return null;
   const foe = tid ? unitById(g, tid) || bldById(g, tid) : null;
@@ -546,7 +546,9 @@ export function order(g, ids, tx, ty, tid = 0) {
   const node = hit < 0 ? nodeById(g, -hit) : null, b = hit > 0 ? bldById(g, hit) : null;
   if (b && b.own !== 0) { for (const u of us) if (canHit(u, b)) attack(u, b.id, true); return 'attack'; }
   let kind = 'move';
-  us.forEach((u, i) => {
+  const sol = us.filter((u) => MILITARY.includes(u.t) && !(u.t === 'vil'));
+  if (sol.length && !node && !(b && b.own === 0 && b.prog < 1)) { for (const u of sol) u.raid = false; formMove(g, sol, tx, ty, form); }
+  us.filter((u) => !sol.includes(u) || node || (b && b.own === 0 && b.prog < 1)).forEach((u, i) => {
     if (u.t === 'vil' && node) { kind = 'gather'; setGather(g, u, node); u.man = false; }
     else if (u.t === 'vil' && b && b.own === 0 && b.prog < 1) { kind = 'build'; u.task = 'build'; u.tgt = b.id; u.path = []; u.job = null; u.man = false; }
     else {
@@ -565,24 +567,58 @@ function setGather(g, u, n) {
 }
 export function explore(g, id) { const u = unitById(g, id); if (u && u.own === 0) { idle(u); u.task = 'explore'; u.man = true; } }
 export const army = (g, own = 0) => g.units.filter((u) => u.own === own && MILITARY.includes(u.t));
-// Anfall: alla soldater (eller de valda) går mot närmaste kända främmande byggnad. Spelet väljer vägen och vem de slåss med.
-export function charge(g, ids = null) {
-  const all = army(g).filter((u) => !ids || ids.includes(u.id)), us = all.filter((u) => u.t !== 'medic');
-  for (const u of all) if (u.t === 'medic') { idle(u); u.raid = true; u.man = true; }
+// Formationer (0.5.2, "man bör kunna välja formation och de bör hålla ihop"). Närstrid främst, skyttar bakom,
+// fältskärer, kanoner och murbräckor sist. Gruppen går i den långsammastes fart.
+export const FORMS = { line: 'Linje', box: 'Block', loose: 'Spridd' }, FORM_IDS = Object.keys(FORMS);
+// Kategorier att välja och styra var för sig (användaren: närstrid, skyttar, kanoner – eller flera).
+export const CAT = { spear: 'melee', sword: 'melee', light: 'melee', rider: 'melee', medic: 'melee', bow: 'ranged', xbow: 'ranged', gun: 'ranged', cannon: 'siege', ram: 'siege' };
+export const CATS = { melee: '🗡 Närstrid', ranged: '🏹 Skyttar', siege: '💣 Belägring' };
+const RANK = { spear: 0, sword: 0, rider: 0, light: 0, bow: 1, xbow: 1, gun: 1, scout: 1, medic: 2, cannon: 3, ram: 3 };
+// Platser i formationen: [framåt, åt sidan] i rutor, för n enheter. Leden står vinkelrätt mot marschriktningen.
+export function slots(n, form) {
+  const out = [], gap = form === 'loose' ? 1.6 : 1, w = form === 'line' ? Math.min(n, 12, Math.max(6, Math.ceil(n / 3))) : Math.max(1, Math.ceil(Math.sqrt(n)));
+  for (let i = 0; i < n; i++) { const r = Math.floor(i / w), c = i % w, inRow = Math.min(w, n - r * w); out.push([-r * gap, (c - (inRow - 1) / 2) * gap]); }
+  return out;
+}
+// Flyttar soldaterna i formation till (tx, ty). then = mål att anfalla när de är framme.
+export function formMove(g, us, tx, ty, form = 'line', then = 0) {
   if (!us.length) return 0;
+  const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length;
+  let dir = Math.atan2(ty - cy, tx - cx); if (Math.hypot(ty - cy, tx - cx) < 1) dir = us[0].fdir ?? -Math.PI * 0.75;
+  const fx = Math.cos(dir), fy = Math.sin(dir), sx = -fy, sy = fx;
+  const sorted = [...us].sort((a, b) => (RANK[a.t] ?? 1) - (RANK[b.t] ?? 1) || ((a.x - cx) * sx + (a.y - cy) * sy) - ((b.x - cx) * sx + (b.y - cy) * sy));
+  const pos = slots(sorted.length, form), taken = new Set(), gspd = Math.min(...us.map((u) => unitSpd(g, u)));
+  sorted.forEach((u, i) => {
+    const [f, s] = pos[i];
+    let gx = Math.round(tx + 0.5 + f * fx + s * sx - 0.5), gy = Math.round(ty + 0.5 + f * fy + s * sy - 0.5);
+    if (!passable(g, gx, gy) || taken.has(idx(gx, gy))) { const q = nearestFree(g, gx + 0.5, gy + 0.5); if (!q) return; [gx, gy] = q; }
+    taken.add(idx(gx, gy));
+    idle(u); u.task = 'move'; u.man = true; u.fdir = dir; u.then = then; u.gspd = us.length > 1 ? gspd : 0;
+    u.path = findPath(g, u.x, u.y, { x: gx, y: gy, w: 1, h: 1, onto: true }, 6000, 0) || [];
+    if (!u.path.length) { u.task = 'idle'; u.gspd = 0; if (then && !UT[u.t].heal) { attack(u, then, true); u.raid = true; } }
+  });
+  return us.length;
+}
+// Anfall: soldaterna (alla eller de valda) marscherar i formation till en samlingsplats framför närmaste kända
+// främmande byggnad och anfaller tillsammans när de är framme. Spelet väljer sedan vem de slåss med.
+export function charge(g, ids = null, form = 'line') {
+  const us = army(g).filter((u) => !ids || ids.includes(u.id));
+  if (!us.some((u) => !UT[u.t].heal)) return 0;
   const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length;
   let best = null, bd = Infinity;
   for (const b of g.bld) if (b.own !== 0 && g.explored[idx(b.x, b.y)]) { const d = Math.hypot(b.x - cx, b.y - cy) + (b.t === 'wall' ? 6 : 0); if (d < bd) { bd = d; best = b; } }
   if (!best) return -1;
-  for (const u of us) { attack(u, best.id, true); u.raid = true; }
-  return us.length;
+  const s = BT[best.t].size, bx = best.x + s / 2, by = best.y + s / 2, d = Math.hypot(bx - cx, by - cy);
+  if (d < 10) { for (const u of us) { if (UT[u.t].heal) { idle(u); u.raid = true; u.man = true; } else { attack(u, best.id, true); u.raid = true; } } return us.length; }
+  const k = (d - 8) / d;
+  return formMove(g, us, Math.round(cx + (bx - cx) * k), Math.round(cy + (by - cy) * k), form, best.id);
 }
 // Hem: soldaterna samlas vid stadskärnan.
-export function regroup(g, ids = null) {
+export function regroup(g, ids = null, form = 'line') {
   const h = g.bld.find((b) => b.own === 0 && b.t === 'hall'); if (!h) return 0;
   const us = army(g).filter((u) => !ids || ids.includes(u.id));
-  order(g, us.map((u) => u.id), h.x + 1, h.y + 4);
-  return us.length;
+  for (const u of us) u.raid = false;
+  return formMove(g, us, h.x + 1, h.y + 5, form);
 }
 
 /* ---------- Vägsökning: A* på rutnätet, åtta riktningar, inga hörn genom hinder ---------- */
@@ -677,8 +713,11 @@ function unitStep(g, u, tenth) {
   if (T.heal) healStep(g, u, tenth);
   // Soldater som står still (och anfallare) tar närmaste fiende inom synhåll, några gånger i sekunden.
   if ((MILITARY.includes(u.t) || u.raid) && (u.task === 'idle') && (tenth + u.id) % 5 === 0) { const f = foeNear(g, u, T.sight); if (f) { attack(u, f.id); return; } if (u.raid) { const b = nextTarget(g, u); if (b) attack(u, b.id); else u.raid = false; return; } }
-  const spd = unitSpd(g, u);
-  if (u.task === 'move') { if (walk(u, spd)) { u.task = 'idle'; } return; }
+  const spd = u.task === 'move' && u.gspd ? Math.min(unitSpd(g, u), u.gspd) : unitSpd(g, u);   // i formation: gruppens fart
+  if (u.task === 'move') {
+    if (walk(u, spd)) { u.task = 'idle'; u.gspd = 0; if (u.then) { const t = u.then; u.then = 0; if (UT[u.t].heal) u.raid = true; else { attack(u, t, true); u.raid = true; } } }
+    return;
+  }
   if (u.task === 'explore') return exploreStep(g, u, spd);
   if (u.task === 'build') {
     const b = bldById(g, u.tgt);

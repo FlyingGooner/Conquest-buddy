@@ -52,7 +52,9 @@ An original strategy game in portrait mode: choose a country, lead your people t
 - **Barracks**: spearmen (good against riders), archers (shoot from a distance), and from Stronghold swordsmen (strong in close combat), crossbowmen (good against knights) and field surgeons (heal nearby soldiers and follow the army). In Kingdom: arquebusiers (high damage, slow to reload).
 - **Stable**: light riders (fast and cheap, good against shooters and villagers), knights from Stronghold (heavy, good against shooters and cannons) and scouts.
 - **Foundry** (Stronghold): battering rams (only hit buildings, withstand arrows and bullets) and cannons (shoot from a distance, destroy buildings and walls). Walls and gates fall slowly to ordinary soldiers: bring battering rams or cannons.
-- **⚔** at the bottom selects all soldiers. **⚔ Attack** sends the selected ones to the nearest known enemy building; **🏰 Home** gathers them at the town centre.
+- **Formation**: with soldiers selected, choose **Line**, **Block** or **Loose**. Melee stands at the front, shooters behind, cannons, battering rams and field surgeons last. The group moves at the pace of the slowest so it stays together. If they are standing still they line up at once.
+- **Categories**: tap **🗡 Melee**, **🏹 Shooters** or **💣 Siege** to turn them on or off in the selection, so you can steer, for example, only the shooters, or two categories. **All** selects everything again.
+- **⚔** at the bottom selects all soldiers. **⚔ Attack** marches the selected ones in formation to a gathering point in front of the nearest known enemy building, where they attack together; **🏰 Home** gathers them at the town centre.
 - Soldiers standing still fight enemies who come close by themselves. When the enemy attacks, an alarm with **Show** appears.
 - The game is won when every enemy town centre has fallen and lost if yours falls.
 

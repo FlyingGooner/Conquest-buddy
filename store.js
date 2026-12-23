@@ -2,7 +2,7 @@
 // Allt som läses in (localStorage eller backup-fil) går igenom validate(): okända fält tas bort, tal och listor kontrolleras,
 // prototyp-namn godtas aldrig. Kartans terräng sparas inte (den skapas av fröet); bara resursernas mängd, byggen och folk.
 // Ingen DOM; testas i Node (tools/tests/unit.test.js).
-import { MAP_W, MAP_H, BT, UT, KINDS, SIZES, DIFF, AGES, CIVS, CIV_IDS, MAPS, DENS, TECH, TECH_IDS, MAX_FOES, genMap, setSize, uMax, bMax, attach, rebuildBlock, updateVision } from './game.js';
+import { MAP_W, MAP_H, BT, UT, KINDS, SIZES, DIFF, AGES, CIVS, CIV_IDS, MAPS, DENS, TECH, TECH_IDS, MAX_FOES, FORM_IDS, genMap, setSize, uMax, bMax, attach, rebuildBlock, updateVision } from './game.js';
 
 export const APP = 'conquest-buddy', FORMAT = 1, MAX_CHARS = 8e6;   // FORMAT = kuvertet; spelet har egen version (v 1, 2 eller 3)
 export const KEY = { game: 'cb.game', settings: 'cb.settings' };
@@ -111,12 +111,12 @@ export function pack(g) {
 }
 
 /* ---------- Inställningar ---------- */
-export const defaults = () => ({ grid: true, speed: 1, size: 'medium', map: 'land', dens: 'normal', foes: 1, diff: 1, civ: 'se', slot: 0, backup: { last: null, asked: null, remind: 'month' } });
+export const defaults = () => ({ grid: true, speed: 1, size: 'medium', map: 'land', dens: 'normal', foes: 1, form: 'line', diff: 1, civ: 'se', slot: 0, backup: { last: null, asked: null, remind: 'month' } });
 export function vSettings(s) {
   const d = defaults();
   if (!isObj(s)) return d;
   const b = isObj(s.backup) ? s.backup : {}, day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-  return { grid: s.grid !== false, speed: [0.5, 1, 2].includes(s.speed) ? s.speed : 1, size: pick(s.size, Object.keys(SIZES), 'medium'), map: pick(s.map, Object.keys(MAPS), 'land'), dens: pick(s.dens, Object.keys(DENS), 'normal'), foes: [1, 2, 3].includes(s.foes) ? s.foes : 1, diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, civ: pick(s.civ, CIV_IDS, 'se'), slot: [0, 1, 2].includes(s.slot) ? s.slot : 0, backup: { last: day(b.last), asked: day(b.asked), remind: pick(b.remind, ['week', 'month', 'off'], 'month') } };
+  return { grid: s.grid !== false, speed: [0.5, 1, 2].includes(s.speed) ? s.speed : 1, size: pick(s.size, Object.keys(SIZES), 'medium'), map: pick(s.map, Object.keys(MAPS), 'land'), dens: pick(s.dens, Object.keys(DENS), 'normal'), foes: [1, 2, 3].includes(s.foes) ? s.foes : 1, form: pick(s.form, FORM_IDS, 'line'), diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, civ: pick(s.civ, CIV_IDS, 'se'), slot: [0, 1, 2].includes(s.slot) ? s.slot : 0, backup: { last: day(b.last), asked: day(b.asked), remind: pick(b.remind, ['week', 'month', 'off'], 'month') } };
 }
 
 /* ---------- localStorage ---------- */

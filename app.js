@@ -1,6 +1,6 @@
 // app.js – Conquest buddy: start, spelloopen, pekstyrning (tryck, dra, håll + dra, nyp), panelen nedtill, ark och Bakåt.
 // Spellogiken ligger i game.js, ritningen i render.js, sparningen i store.js. Rendering av gränssnittet bara via el().
-import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize, MAX_FOES, wallLine } from './game.js';
+import { TECH, TECH_IDS, techState, research, newGame, tick, order, place, canPlace, train, untrain, cancelSite, explore, release, idleVils, BT, UT, BUILD_TABS, KINDS, AGES, CIVS, MILITARY, popUsed, popCap, afford, MAP_W, MAP_H, inMap, bldById, nodeById, unitCost, bldCost, unlocked, ageUp, buildRing, planRing, charge, regroup, army, uMax, bMax, setSize, MAX_FOES, wallLine, FORMS, FORM_IDS, CAT, CATS, formMove } from './game.js';
 import { initSprites, draw, drawMini, miniToTile, iso, unIso } from './render.js';
 import { loadGame, saveGame, saveSettings } from './store.js';
 import { topLayer, layerDepth, closeTop } from './nav.js';
@@ -115,6 +115,20 @@ function renderHud() {
 }
 
 /* ---------- Panelen nedtill: det valda och knappar för det ---------- */
+// Armén: kategorier att välja var för sig (bas = soldaterna som valdes; chipen filtrerar) och formation.
+function armyRows(g, mil) {
+  const alive = (id) => g.units.find((u) => u.id === id && u.own === 0 && MILITARY.includes(u.t));
+  const fromBase = () => (S.armyBase || []).map(alive).filter((u) => u && S.cats.has(CAT[u.t]));
+  const cur = fromBase();
+  if (!S.armyBase || cur.length !== S.sel.size || cur.some((u) => !S.sel.has(u.id))) { S.armyBase = mil.map((u) => u.id); S.cats = new Set(Object.keys(CATS)); }
+  const base = S.armyBase.map(alive).filter(Boolean), n = (k) => base.filter((u) => CAT[u.t] === k).length;
+  const kinds = Object.keys(CATS).filter((k) => n(k));
+  const chip = (act, v, on, text) => el('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'data-act': act, 'data-v': v, 'aria-pressed': String(on), text });
+  const rows = [];
+  if (kinds.length > 1) rows.push(el('div', { class: 'p-row' }, chip('cat', 'all', kinds.every((k) => S.cats.has(k)), 'Alla'), ...kinds.map((k) => chip('cat', k, S.cats.has(k), `${CATS[k]} ${n(k)}`))));
+  rows.push(el('div', { class: 'p-row' }, el('span', { class: 'muted small', text: 'Formation' }), ...FORM_IDS.map((k) => chip('form', k, (S.set.form || 'line') === k, FORMS[k]))));
+  return rows;
+}
 function selection() {
   const g = S.g, units = [], blds = [], nodes = [];
   for (const id of S.sel) { const u = g.units.find((x) => x.id === id); if (u) units.push(u); else { const b = bldById(g, id); if (b) blds.push(b); else { const n = nodeById(g, id); if (n && n.amt > 0) nodes.push(n); } } }
@@ -182,7 +196,7 @@ function renderPanel() {
     info = sel.units.length === 1 ? taskText(u) + hp(u, uMax(g, u)) : [vils.length ? `${vils.length} bybor` : '', mil.length ? `${mil.length} soldater` : '', sc.length ? `${sc.length} spejare` : ''].filter(Boolean).join(', ');
     if (u.own === 0) {
       if (vils.length) { tools = buildBtns(); showTabs = true; }
-      if (mil.length) tools.push(btn('⚔ Anfall', 'charge', { class: 'tool' }), btn('🏰 Hem', 'regroup', { class: 'tool' }));
+      if (mil.length) tools.push(btn('⚔ Anfall', 'charge', { class: 'tool' }), btn('🏰 Hem', 'regroup', { class: 'tool' }), ...armyRows(g, mil));
       if (sc.length) tools.push(btn('🧭 Utforska', 'explore', { class: 'tool' }));
       if (vils.some((v) => v.man)) tools.push(btn('⚖ Till fördelningen', 'release', { class: 'tool' }));
     }
@@ -350,11 +364,11 @@ function tap(sx, sy) {
   }
   if (mine.length && h.u) {   // tryck på en fiende med egna markerade: anfall
     const [fx, fy] = [Math.floor(h.u.x), Math.floor(h.u.y)];
-    if (order(g, mine.map((u) => u.id), fx, fy, h.u.id)) mark(fx, fy, 'attack');
+    if (order(g, mine.map((u) => u.id), fx, fy, h.u.id, S.set.form)) mark(fx, fy, 'attack');
     needDraw = true; lastPanel = ''; return;
   }
   if (mine.length && inMap(h.x, h.y)) {   // order till markerade
-    const k = order(g, mine.map((u) => u.id), h.x, h.y);
+    const k = order(g, mine.map((u) => u.id), h.x, h.y, 0, S.set.form);
     if (k) mark(h.x, h.y, k);
     needDraw = true; lastPanel = ''; return;
   }
@@ -461,8 +475,23 @@ const ACTS = {
   train5: (t) => { const h = selection().blds[0], u = (t && t.dataset.u) || 'vil'; if (h) { const n = train(S.g, h.id, u, 5); snackbar(n ? `${n} × ${UT[u].name} i kö` : 'Kan inte träna fler nu'); lastPanel = ''; } },
   research: (t) => { const b = bldById(S.g, [...S.sel][0]); if (b && research(S.g, b.id, t.dataset.k)) snackbar(`Forskar: ${TECH[t.dataset.k].name}`); else snackbar('Inte tillräckligt: ' + costText(TECH[t.dataset.k].cost)); lastPanel = ''; },
   ageup: () => { if (!ageUp(S.g)) { const n = AGES[S.g.age[0] + 1]; snackbar(n ? 'Inte tillräckligt: ' + costText(n.cost) : 'Högsta åldern'); } else snackbar(`Ditt folk utvecklas till ${AGES[S.g.age[0] + 1].name}`); lastPanel = ''; },
-  charge: () => { const ids = selection().units.map((u) => u.id), n = charge(S.g, ids); snackbar(n > 0 ? `${n} soldater anfaller` : n < 0 ? 'Ingen känd fiende – utforska först' : 'Inga soldater valda'); lastPanel = ''; },
-  regroup: () => { const n = regroup(S.g, selection().units.map((u) => u.id)); if (n) snackbar('Soldaterna går hem'); lastPanel = ''; },
+  cat: (t) => {   // slå på/av en kategori i den valda armén
+    const k = t.dataset.v, all = Object.keys(CATS);
+    if (k === 'all') S.cats = new Set(all);
+    else if (S.cats.has(k) && S.cats.size === 1) S.cats = new Set(all);   // sista av: tillbaka till alla
+    else if (S.cats.has(k)) S.cats.delete(k); else S.cats.add(k);
+    const keep = (S.armyBase || []).filter((id) => { const u = S.g.units.find((x) => x.id === id); return u && S.cats.has(CAT[u.t]); });
+    S.sel.clear(); for (const id of keep) S.sel.add(id);
+    lastPanel = ''; needDraw = true; render();
+  },
+  form: (t) => {   // välj formation; står de valda still ställer de upp sig direkt
+    S.set.form = t.dataset.v; saveSettings(S.set);
+    const us = selection().units.filter((u) => MILITARY.includes(u.t) && u.own === 0);
+    if (us.length > 1 && us.every((u) => u.task === 'idle' || u.task === 'move')) { const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length; formMove(S.g, us, Math.floor(cx), Math.floor(cy), S.set.form); }
+    lastPanel = ''; render();
+  },
+  charge: () => { const ids = selection().units.map((u) => u.id), n = charge(S.g, ids, S.set.form); snackbar(n > 0 ? `${n} soldater anfaller` : n < 0 ? 'Ingen känd fiende – utforska först' : 'Inga soldater valda'); lastPanel = ''; },
+  regroup: () => { const n = regroup(S.g, selection().units.map((u) => u.id), S.set.form); if (n) snackbar('Soldaterna går hem'); lastPanel = ''; },
   armysel: () => { const a = army(S.g); if (!a.length) { snackbar('Inga soldater än – bygg en kasern (kräver Bygd)'); return; } S.sel.clear(); a.forEach((u) => S.sel.add(u.id)); centerOn(a[0].x, a[0].y); render(); },
   untrain: () => { const h = selection().blds[0]; if (h) untrain(S.g, h.id); lastPanel = ''; },
   autotrain: (t) => { S.g.autoTrain = t.checked; if (t.checked) { const h = S.g.bld.find((b) => b.own === 0 && b.t === 'hall' && b.prog >= 1); if (h && !h.q.length) train(S.g, h.id); } lastPanel = ''; },

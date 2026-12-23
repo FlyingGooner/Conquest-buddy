@@ -52,7 +52,9 @@ Ett eget strategispel i stående läge: välj ett land, bygg upp ditt folk genom
 - **Kasern**: spjutmän (bra mot ryttare), bågskyttar (skjuter på håll), och från Fäste svärdsmän (starka i närstrid), armborstskyttar (bra mot riddare) och fältskärer (helar soldater i närheten och följer armén). I Rike: hakeskyttar (stor skada, långsam omladdning).
 - **Stall**: lätta ryttare (snabba och billiga, bra mot skyttar och bybor), riddare från Fäste (tunga, bra mot skyttar och kanoner) och spejare.
 - **Gjuteri** (Fäste): murbräckor (slår bara på byggnader, tål pilar och kulor) och kanoner (skjuter på håll, förstör byggnader och murar). Murar och portar faller långsamt för vanliga soldater: ta med murbräckor eller kanoner.
-- **⚔** nedtill väljer alla soldater. **⚔ Anfall** skickar de valda mot närmaste kända fiendebyggnad; **🏰 Hem** samlar dem vid stadskärnan.
+- **Formation**: med soldater valda väljer du **Linje**, **Block** eller **Spridd**. Närstrid står främst, skyttar bakom, kanoner, murbräckor och fältskärer sist. Gruppen går i den långsammastes fart så att den håller ihop. Står de still ställer de upp sig direkt.
+- **Kategorier**: tryck **🗡 Närstrid**, **🏹 Skyttar** eller **💣 Belägring** för att slå på eller av dem i det valda, så kan du styra till exempel bara skyttarna, eller två kategorier. **Alla** väljer allt igen.
+- **⚔** nedtill väljer alla soldater. **⚔ Anfall** låter de valda marschera i formation till en samlingsplats framför närmaste kända fiendebyggnad och anfalla tillsammans; **🏰 Hem** samlar dem vid stadskärnan.
 - Soldater som står still slåss själva mot fiender som kommer nära. När fienden anfaller kommer ett larm med **Visa**.
 - Spelet är vunnet när alla fienders stadskärnor har fallit och förlorat om din faller.
 

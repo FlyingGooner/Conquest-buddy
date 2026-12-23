@@ -324,3 +324,18 @@ T.test('mur mellan två punkter: rak rad, diagonalt utan luckor', () => {
   const path = findPath(g, x + 1.5, y + 2.5, { x: x, y: y + 3, w: 1, h: 1, onto: true }, 200);
   T.ok(!path || path.length > 2, 'går inte genom hörnet');
 });
+T.test('formation: alla soldater har en kategori, gruppen håller ihop och går i samma fart', () => {
+  for (const t of G2.MILITARY) T.ok(G2.CAT[t], 'kategori ' + t);
+  T.eq(G2.slots(12, 'line').length, 12); T.ok(G2.slots(6, 'line').every(([f]) => f === 0), 'linje: ett led'); T.ok(G2.slots(56, 'line').every(([, s]) => Math.abs(s) <= 6), 'högst 12 i bredd');
+  const g = newGame(777, { size: 'small', dev: true, diff: 0 }), us = G2.army(g, 0), h = g.bld.find((b) => b.own === 0 && b.t === 'hall');
+  G2.formMove(g, us, h.x + 2, h.y - 10, 'box');
+  T.ok(us.every((u) => u.task !== 'move' || u.gspd > 0), 'gemensam fart');
+  T.ok(Math.max(...us.map((u) => u.gspd || 0)) <= 0.9 * 1.0001 + 0.2, 'den långsammaste (murbräckan) styr');
+  run(g, 10);
+  const xs = us.map((u) => u.x), ys = us.map((u) => u.y);
+  T.ok(Math.max(...xs) - Math.min(...xs) < 14 && Math.max(...ys) - Math.min(...ys) < 14, 'samlade under marschen');
+  // närstrid före skyttar i marschriktningen
+  const melee = us.filter((u) => G2.CAT[u.t] === 'melee' && u.t !== 'medic'), sh = us.filter((u) => G2.CAT[u.t] === 'ranged');
+  const f = (u) => -(u.fdir !== undefined ? (Math.cos(u.fdir) * u.x + Math.sin(u.fdir) * u.y) : 0), avg = (a) => a.reduce((s, u) => s + f(u), 0) / a.length;
+  T.ok(avg(melee) <= avg(sh) + 0.5, 'närstrid främst');
+});
